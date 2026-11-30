@@ -487,6 +487,7 @@ body {
 
 /* Fixed responsive banner slots share their exact height with page offsets. */
 :root { --seasonal-banner-height: 6rem; }
+:root { --contact-bar-height: 2.25rem; }
 @media (min-width: 640px) {
   :root { --seasonal-banner-height: 4rem; }
 }

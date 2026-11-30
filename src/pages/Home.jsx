@@ -58,7 +58,7 @@ export default function Home() {
           onBannerDismiss={() => setBannerDismissed(true)}
         />
 
-      <main style={{ paddingTop: isBannerActive && !bannerDismissed ? 'calc(8rem + var(--seasonal-banner-height))' : '8rem' }}>
+      <main style={{ paddingTop: isBannerActive && !bannerDismissed ? 'calc(8rem + var(--contact-bar-height) + var(--seasonal-banner-height))' : 'calc(8rem + var(--contact-bar-height))' }}>
         {/* Main Content */}
         <div className='max-w-7xl mx-auto px-6 pt-16 pb-6'>
           <SeasonalHero

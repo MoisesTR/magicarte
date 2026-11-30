@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import SeasonalBanner from './SeasonalBanner'
 import WhatsAppIcon from './WhatsAppIcon'
+import ContactBar from './ContactBar'
 import { contactWhatsAppUrl, localPhoneDisplay } from '../utils/contactPhone'
 
 export default function Header({ categories = [], selectedCategory, onCategorySelect, onBannerDismiss }) {
@@ -15,6 +16,7 @@ export default function Header({ categories = [], selectedCategory, onCategorySe
 
   return (
     <header className='bg-white fixed top-0 left-0 z-50 w-full shadow-lg border-b border-gray-100'>
+      <ContactBar />
       <SeasonalBanner onDismiss={onBannerDismiss} />
       <div className='border-b border-gray-100'>
         <div className='container mx-auto flex items-center justify-between gap-3 py-4 px-4 sm:px-6'>

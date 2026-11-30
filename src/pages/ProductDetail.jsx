@@ -156,7 +156,7 @@ export default function ProductDetail() {
     <div className='min-h-screen bg-gradient-to-br from-rose-50/60 to-pink-50/40'>
       <Header onBannerDismiss={() => setBannerDismissed(true)} />
 
-      <main className={`max-w-7xl mx-auto px-6 ${hasFixedPrice ? 'pb-24' : 'pb-36 sm:pb-24'} lg:pb-8 lg:px-8`} style={{ paddingTop: isBannerActive && !bannerDismissed ? 'calc(7rem + var(--seasonal-banner-height))' : '7rem' }}>
+      <main className={`max-w-7xl mx-auto px-6 ${hasFixedPrice ? 'pb-24' : 'pb-36 sm:pb-24'} lg:pb-8 lg:px-8`} style={{ paddingTop: isBannerActive && !bannerDismissed ? 'calc(7rem + var(--contact-bar-height) + var(--seasonal-banner-height))' : 'calc(7rem + var(--contact-bar-height))' }}>
         {/* Back Button */}
         <button
           onClick={handleBackClick}
