@@ -46,6 +46,7 @@ async function page(file, initial, imported = true, { failCreateOnce = false, fa
     if (name.endsWith('/supabaseClient')) return { supabase: {} }
     if (name.endsWith('/orderClientLink')) return clientLink
     if (name.endsWith('/phone')) return require('../src/utils/phone.js')
+    if (name.endsWith('/orderStatusUpdate')) return require('../src/utils/orderStatusUpdate.js')
     if (name.endsWith('/finance')) return finance
     if (name.endsWith('/orderItemsSave')) return itemSave
     if (name.endsWith('/data/clients')) return new Proxy({}, { get: (_, method) => async (...args) => { calls.push([method, ...args]); if (failClientLink) return { data: null, error: new Error('Client unavailable') }; return { data: method === 'createClientReturning' ? { id: 'client' } : null, error: null } } })

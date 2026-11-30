@@ -9,6 +9,7 @@ import ThreadConversionNotice from '../components/ThreadConversionNotice'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { getOrderChargeTotal, getPaymentSummary } from '../utils/orderPayments'
+import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
 import OrderProfitLine from '../components/OrderProfitLine'
@@ -646,28 +647,23 @@ export default function Orders() {
     }
   }
 
+  // Shown immediately and saved in the background; a failed save moves it back.
   const updateOrderStatus = async (id, status) => {
-    const updateData = { status }
-    if (status === 'completed') {
-      updateData.completed_at = new Date().toISOString()
-    }
+    const previous = orders.find(o => o.id === id)
+    if (!previous || previous.status === status) return
+    const updateData = statusUpdateFields(status)
+    setOrders(prev => patchOrder(prev, id, updateData))
 
     const { error } = await updateOrder(id, updateData)
 
     if (error) {
+      setOrders(prev => revertOrderStatus(prev, id, status, previous))
       toast.error('Error al actualizar estado')
-    } else {
-      fetchOrders()
     }
   }
 
   const moveOrderToStatus = (orderId, newStatus) => {
-    const order = orders.find(o => o.id === orderId)
-    if (order && order.status !== newStatus) {
-      // Optimistic update
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
-      updateOrderStatus(orderId, newStatus)
-    }
+    updateOrderStatus(orderId, newStatus)
   }
 
   const handleBoardDrop = (newStatus) => {
