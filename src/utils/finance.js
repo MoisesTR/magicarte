@@ -62,11 +62,19 @@ export function deliveryShareOfPayments(payments = []) {
   return deliveryCents / 100
 }
 
-/** Charged, paid and pending amounts for billable, non-gift orders dated in a 'YYYY-MM' month. */
+/**
+ * Billable, non-gift orders dated in a 'YYYY-MM' month: product and delivery
+ * totals kept apart, plus paid and pending amounts of the full customer charge.
+ */
 export function summarizeMonthOrders(orders = [], month) {
   const monthOrders = orders.filter(order =>
     !order.is_gift && isBillableOrder(order) && String(order.order_date || '').slice(0, 7) === month)
-  return summarizeReceivables(monthOrders)
+  const sumCents = (field) => monthOrders.reduce((sum, order) => sum + cents(order[field]), 0) / 100
+  return {
+    ...summarizeReceivables(monthOrders),
+    productTotal: sumCents('total_amount'),
+    deliveryTotal: sumCents('delivery_fee'),
+  }
 }
 
 /** Whole days from one 'YYYY-MM-DD' to another (b - a). */

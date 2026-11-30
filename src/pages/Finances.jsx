@@ -342,12 +342,17 @@ export default function Finances() {
               <div className='mt-5 border-t border-gray-100 pt-4'>
                 <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>Pedidos de {monthLabel(selectedMonth)}</p>
                 <p className='text-[11px] text-gray-400 mt-0.5 mb-3'>
-                  {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes · incluye delivery
+                  {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes
                 </p>
-                <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+                <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
                   <div className='bg-slate-50 p-4 rounded-xl'>
                     <p className='text-xs text-gray-500 font-medium mb-1'>Total de pedidos</p>
-                    <p className='text-xl font-bold text-gray-900'>{money(monthOrders.totalCharged)}</p>
+                    <p className='text-xl font-bold text-gray-900'>{money(monthOrders.productTotal)}</p>
+                    <p className='text-[11px] text-gray-400 mt-0.5'>Sin delivery</p>
+                  </div>
+                  <div className='bg-sky-50 p-4 rounded-xl'>
+                    <p className='text-xs text-sky-600 font-medium mb-1'>Delivery</p>
+                    <p className='text-xl font-bold text-sky-900'>{money(monthOrders.deliveryTotal)}</p>
                   </div>
                   <div className='bg-emerald-50 p-4 rounded-xl'>
                     <p className='text-xs text-emerald-600 font-medium mb-1'>Pagado</p>
