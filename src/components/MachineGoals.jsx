@@ -4,6 +4,7 @@ import { useBusiness } from '../context/BusinessContext'
 import { createMachine, deleteMachine, fetchBusinessMachines, updateMachine } from '../data/machines'
 import { fetchPaymentAmounts } from '../data/payments'
 import { FIXED_EXCHANGE_RATE_TO_NIO, amountInNio, daysBetween, moneyNIO, nicaraguaDay, nicaraguaToday, summarisePayments } from '../utils/finance'
+import { combineMachineGoals, parseStoredMachineSelection } from '../utils/machineGoals'
 
 const formInitial = { name: '', monthly_amount: '', amount_currency: 'NIO', cycle_day: '1', notes: '', is_active: true, shared_with: [] }
 
@@ -41,7 +42,7 @@ export default function MachineGoals({ businessId }) {
   const { businesses } = useBusiness()
   const [machines, setMachines] = useState([])
   const [loading, setLoading] = useState(false)
-  const [selectedId, setSelectedId] = useState('')
+  const [selectedIds, setSelectedIds] = useState([])
   const [cycleOffset, setCycleOffset] = useState(0)
   const [showManager, setShowManager] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -50,7 +51,7 @@ export default function MachineGoals({ businessId }) {
   const [payments, setPayments] = useState([])
 
   useEffect(() => {
-    setSelectedId('')
+    setSelectedIds([])
     setCycleOffset(0)
     setShowManager(false)
     if (businessId != null) loadMachines()
@@ -64,27 +65,37 @@ export default function MachineGoals({ businessId }) {
     else {
       const rows = data || []
       setMachines(rows)
-      // Restore the last machine watched for this business, if it still exists.
-      const stored = localStorage.getItem(storageKey(businessId))
-      setSelectedId(rows.some((m) => m.id === stored) ? stored : '')
+      // Restore the machines last watched for this business, if they still exist.
+      let stored = null
+      try {
+        stored = localStorage.getItem(storageKey(businessId))
+      } catch { /* Storage can be unavailable; start with no selection. */ }
+      setSelectedIds(parseStoredMachineSelection(stored, rows.map((m) => m.id)))
     }
     setLoading(false)
   }
 
-  const selectMachine = (id) => {
-    setSelectedId(id)
+  const saveSelection = (ids) => {
+    setSelectedIds(ids)
     setCycleOffset(0)
-    if (id) localStorage.setItem(storageKey(businessId), id)
-    else localStorage.removeItem(storageKey(businessId))
+    try {
+      if (ids.length) localStorage.setItem(storageKey(businessId), JSON.stringify(ids))
+      else localStorage.removeItem(storageKey(businessId))
+    } catch { /* The selection still applies for this visit. */ }
   }
 
-  const selected = machines.find((m) => m.id === selectedId) || null
-  const linkedBusinesses = selected ? linkedBusinessesOf(selected) : []
+  const toggleMachine = (id) =>
+    saveSelection(selectedIds.includes(id) ? selectedIds.filter((selectedId) => selectedId !== id) : [...selectedIds, id])
+
+  // Checked machines form one goal: amounts add up, receipts count once.
+  const selected = combineMachineGoals(machines, selectedIds)
+  const linkedBusinesses = selected ? selected.businesses : []
   const otherLinkedNames = joinNames(linkedBusinesses.filter((b) => b.id !== businessId).map((b) => b.name))
   // Which businesses the goal must combine — keyed so the effect below also
   // reruns when editing a machine changes its shared businesses, not just
-  // when a different machine is selected (its id alone wouldn't change).
+  // when the checked machines change.
   const linkedBusinessKey = linkedBusinesses.map((b) => b.id).sort((a, b) => a - b).join(',')
+  const selectionKey = selected ? selected.machines.map((m) => m.id).join(',') : ''
 
   // A shared machine's goal counts net receipts from every business it's
   // linked to, not just the one currently being viewed.
@@ -103,19 +114,19 @@ export default function MachineGoals({ businessId }) {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, linkedBusinessKey])
+  }, [selectionKey, linkedBusinessKey])
 
   const goal = useMemo(() => {
     if (!selected) return null
     const today = nicaraguaToday()
-    const { start, end } = cycleRange(selected.cycle_day, cycleOffset, today)
+    const { start, end } = cycleRange(selected.cycleDay, cycleOffset, today)
     const { net } = summarisePayments(
       payments.filter((p) => {
         const day = nicaraguaDay(p.paid_at)
         return day >= start && day <= end
       }),
     )
-    const target = Number(selected.monthly_amount || 0)
+    const target = selected.target
     const missing = Math.max(0, target - net)
     // Today counts as a day you can still sell in, so the remaining span is inclusive.
     const daysLeft = Math.max(0, daysBetween(today, end) + 1)
@@ -178,14 +189,14 @@ export default function MachineGoals({ businessId }) {
     setEditing(null)
     setForm(formInitial)
     await loadMachines()
-    if (!editing && data) selectMachine(data.id)
+    if (!editing && data) saveSelection([...selectedIds, data.id])
   }
 
   const removeMachine = async (machine) => {
     const { error } = await deleteMachine(machine.id, businessId)
     if (error) return toast.error(`No se pudo eliminar: ${error.message}`)
     toast.success(linkedBusinessesOf(machine).length > 1 ? 'Máquina quitada de este negocio' : 'Máquina eliminada')
-    if (machine.id === selectedId) selectMachine('')
+    if (selectedIds.includes(machine.id)) saveSelection(selectedIds.filter((id) => id !== machine.id))
     await loadMachines()
   }
 
@@ -195,29 +206,46 @@ export default function MachineGoals({ businessId }) {
     <div className='bg-white rounded-2xl shadow-soft p-5'>
       <div className='flex flex-wrap items-center justify-between gap-3 mb-4'>
         <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>Meta de máquina</p>
-        <div className='flex items-center gap-2'>
-          <select
-            value={selectedId}
-            onChange={(e) => selectMachine(e.target.value)}
-            className='px-3 py-1.5 text-sm border border-gray-200 rounded-xl bg-white font-medium text-gray-700 focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
-          >
-            <option value=''>Sin máquina</option>
-            {machines.map((machine) => (
-              <option key={machine.id} value={machine.id}>
-                {machine.name}
-                {!machine.is_active ? ' (inactiva)' : ''}
-                {linkedBusinessesOf(machine).length > 1 ? ' · compartida' : ''}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => setShowManager(true)}
-            className='text-xs font-semibold text-gray-500 hover:text-[#51c879] px-2.5 py-1.5 rounded-lg hover:bg-gray-50 transition-colors'
-          >
-            Gestionar
-          </button>
-        </div>
+        <button
+          onClick={() => setShowManager(true)}
+          className='text-xs font-semibold text-gray-500 hover:text-[#51c879] px-2.5 py-1.5 rounded-lg hover:bg-gray-50 transition-colors'
+        >
+          Gestionar
+        </button>
       </div>
+
+      {machines.length > 0 && (
+        <div className='flex flex-wrap gap-2 mb-4' role='group' aria-label='Máquinas incluidas en la meta'>
+          {machines.map((machine) => {
+            const checked = selectedIds.includes(machine.id)
+            return (
+              <button
+                key={machine.id}
+                type='button'
+                onClick={() => toggleMachine(machine.id)}
+                aria-pressed={checked}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border font-medium transition-colors ${
+                  checked
+                    ? 'border-[#51c879] bg-[#51c879]/10 text-gray-800'
+                    : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                }`}
+              >
+                <span
+                  aria-hidden='true'
+                  className={`flex h-4 w-4 items-center justify-center rounded border text-[10px] leading-none ${
+                    checked ? 'border-[#51c879] bg-[#51c879] text-white' : 'border-gray-300 bg-white'
+                  }`}
+                >
+                  {checked ? '✓' : ''}
+                </span>
+                {machine.name}
+                {!machine.is_active && <span className='text-xs font-normal text-gray-400'>(inactiva)</span>}
+                {linkedBusinessesOf(machine).length > 1 && <span className='text-xs font-normal text-violet-500'>· compartida</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {machines.length === 0 ? (
         <p className='text-sm text-gray-400 text-center py-6'>
@@ -225,7 +253,7 @@ export default function MachineGoals({ businessId }) {
         </p>
       ) : !selected ? (
         <p className='text-sm text-gray-400 text-center py-6'>
-          Elija una máquina para ver cuánto le falta vender en su ciclo.
+          Marque una o más máquinas para ver cuánto le falta vender en su ciclo.
         </p>
       ) : (
         <>
@@ -255,10 +283,21 @@ export default function MachineGoals({ businessId }) {
             <p className='text-center text-xs text-violet-500 mb-3'>Compartida con {otherLinkedNames}</p>
           )}
 
+          {selected.mixedCycleDays && (
+            <p className='text-center text-xs text-amber-600 mb-3'>
+              Las máquinas marcadas tienen días de corte distintos; se usa el día {selected.cycleDay} de {selected.machines[0].name}.
+            </p>
+          )}
+
           <div className='grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3'>
             <div className='bg-gradient-to-br from-slate-50 to-slate-100 p-4 rounded-xl'>
               <p className='text-xs text-gray-500 font-medium mb-1'>Meta del ciclo</p>
               <p className='text-xl font-bold text-gray-900'>{moneyNIO(goal.target)}</p>
+              {selected.machines.length > 1 && (
+                <p className='text-[11px] text-gray-400 mt-0.5'>
+                  {selected.machines.map((machine) => `${machine.name} ${moneyNIO(machine.monthly_amount)}`).join(' + ')}
+                </p>
+              )}
             </div>
             <div className='bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-xl'>
               <p className='text-xs text-emerald-600 font-medium mb-1'>Neto en el ciclo</p>
