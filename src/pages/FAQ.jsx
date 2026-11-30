@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { SLOGAN } from '../utils/constants'
 
 const faqs = [
   {
@@ -87,7 +88,7 @@ export default function FAQ() {
         </button>
 
         <h1 className='text-2xl font-bold text-gray-900 mb-1'>Preguntas Frecuentes</h1>
-        <p className='text-sm text-gray-400 mb-8'>MagicArte · Artesanía en Madera</p>
+        <p className='text-sm text-gray-400 mb-8'>MagicArte · {SLOGAN}</p>
 
         <div>
           {faqs.map((faq) => (

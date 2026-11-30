@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import SeasonalBanner from './SeasonalBanner'
 import WhatsAppIcon from './WhatsAppIcon'
 import ContactBar from './ContactBar'
+import { SLOGAN } from '../utils/constants'
 import { contactWhatsAppUrl, localPhoneDisplay } from '../utils/contactPhone'
 
 export default function Header({ categories = [], selectedCategory, onCategorySelect, onBannerDismiss }) {
@@ -28,7 +29,7 @@ export default function Header({ categories = [], selectedCategory, onCategorySe
               <span className='text-[#51c879]'>Magic</span>
               <span className='text-[#50bfe6]'>Arte</span>
             </h1>
-            <p className='text-sm text-gray-500 font-medium'>Artesanía en Madera</p>
+            <p className='text-sm text-gray-500 font-medium'>{SLOGAN}</p>
           </div>
           <a
             href={contactWhatsAppUrl()}

@@ -1,4 +1,5 @@
 export const MAGIC_ARTE = 'MagicArte'
+export const SLOGAN = 'Lo que imaginas, lo creamos'
 export const CONTACT_PHONE = '50587795222'
 export const INSTAGRAM_URL = 'https://www.instagram.com/magicarte.ni/'
 export const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61556667861230'

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
-import { CONTACT_PHONE } from '../utils/constants'
+import { CONTACT_PHONE, SLOGAN } from '../utils/constants'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -73,14 +73,14 @@ export default function About() {
 
         <h1 className='text-2xl font-bold text-gray-900 mb-1'>Acerca de Nosotros</h1>
         <p className='text-sm text-gray-400 mb-8'>
-          <span className='text-[#51c879] font-semibold'>Magic</span><span className='text-[#50bfe6] font-semibold'>Arte</span> · Artesanía en Madera
+          <span className='text-[#51c879] font-semibold'>Magic</span><span className='text-[#50bfe6] font-semibold'>Arte</span> · {SLOGAN}
         </p>
 
         <motion.div {...reveal()} className='flex flex-col gap-4 text-gray-700 leading-relaxed mb-10'>
           <p>
             En <span className='font-semibold'>MagicArte</span> somos una pareja de emprendedores nicaragüenses
-            dedicada a la artesanía en madera. Lo que comenzó como un gusto por crear con las manos
-            se convirtió en un taller donde elaboramos piezas personalizadas con dedicación y cariño.
+            dedicada a convertir ideas en piezas únicas. Lo que comenzó como un gusto por crear con las manos
+            en madera se convirtió en un taller donde elaboramos piezas personalizadas con dedicación y cariño.
           </p>
           <p>
             Cada producto que ves en nuestro catálogo se diseña y se elabora aquí mismo, en nuestro

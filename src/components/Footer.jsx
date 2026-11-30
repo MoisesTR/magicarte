@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { FACEBOOK_URL, INSTAGRAM_URL, MAGIC_ARTE } from '../utils/constants'
+import { FACEBOOK_URL, INSTAGRAM_URL, MAGIC_ARTE, SLOGAN } from '../utils/constants'
 import { FacebookIcon, InstagramIcon } from './SocialIcons'
 import { contactTelUrl, contactWhatsAppUrl, localPhoneDisplay } from '../utils/contactPhone'
 import WhatsAppIcon from './WhatsAppIcon'
@@ -11,7 +11,7 @@ export default function Footer() {
           <h3 className='text-xl font-bold mb-2'>
             <span className='text-[#51c879]'>Magic</span><span className='text-[#50bfe6]'>Arte</span>
           </h3>
-          <p className='text-gray-400 text-sm mb-4'>Artesanía en Madera</p>
+          <p className='text-gray-400 text-sm mb-4'>{SLOGAN}</p>
 
           <a
             href={contactWhatsAppUrl()}
