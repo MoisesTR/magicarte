@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
 import { MAGIC_ARTE } from '../utils/constants'
+import { contactTelUrl, contactWhatsAppUrl, localPhoneDisplay } from '../utils/contactPhone'
+import WhatsAppIcon from './WhatsAppIcon'
 export default function Footer() {
   return (
     <footer className='bg-gradient-to-r from-gray-800 via-gray-900 to-gray-800 py-8'>
@@ -9,10 +11,37 @@ export default function Footer() {
             <span className='text-[#51c879]'>Magic</span><span className='text-[#50bfe6]'>Arte</span>
           </h3>
           <p className='text-gray-400 text-sm mb-4'>Artesanía en Madera</p>
-          
+
+          <a
+            href={contactWhatsAppUrl()}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='mb-2 inline-flex items-center gap-3 rounded-full bg-[#25D366] px-6 py-3 text-white shadow-lg transition-opacity hover:opacity-90'
+          >
+            <WhatsAppIcon className='h-7 w-7' />
+            <span className='text-left leading-tight'>
+              <span className='block text-xs font-medium opacity-90'>Pedidos y consultas por WhatsApp</span>
+              <span className='block text-xl font-bold tracking-wide'>{localPhoneDisplay()}</span>
+            </span>
+          </a>
+          <p className='mb-5 text-sm text-gray-400'>
+            ¿Prefiere llamar? <a href={contactTelUrl()} className='font-semibold text-white hover:text-[#51c879]'>{localPhoneDisplay()}</a>
+          </p>
+
           {/* Social Media Links */}
           <div className='flex justify-center space-x-4 mb-4'>
             <a
+              href={contactWhatsAppUrl()}
+              target='_blank'
+              rel='noopener noreferrer'
+              aria-label='WhatsApp'
+              className='text-gray-400 hover:text-[#25D366] transition-colors duration-200'
+            >
+              <WhatsAppIcon className='w-6 h-6' />
+            </a>
+
+            <a
+              aria-label='Instagram'
               href='https://www.instagram.com/magicarte.ni/'
               target='_blank'
               rel='noopener noreferrer'

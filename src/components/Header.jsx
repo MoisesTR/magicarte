@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import SeasonalBanner from './SeasonalBanner'
+import WhatsAppIcon from './WhatsAppIcon'
+import { contactWhatsAppUrl, localPhoneDisplay } from '../utils/contactPhone'
 
 export default function Header({ categories = [], selectedCategory, onCategorySelect, onBannerDismiss }) {
   const navigate = useNavigate()
@@ -15,7 +17,7 @@ export default function Header({ categories = [], selectedCategory, onCategorySe
     <header className='bg-white fixed top-0 left-0 z-50 w-full shadow-lg border-b border-gray-100'>
       <SeasonalBanner onDismiss={onBannerDismiss} />
       <div className='border-b border-gray-100'>
-        <div className='container mx-auto flex items-center justify-between py-4 px-6'>
+        <div className='container mx-auto flex items-center justify-between gap-3 py-4 px-4 sm:px-6'>
           <div
             onClick={handleLogoClick}
             className='cursor-pointer hover:opacity-80 transition-opacity duration-200'
@@ -26,6 +28,19 @@ export default function Header({ categories = [], selectedCategory, onCategorySe
             </h1>
             <p className='text-sm text-gray-500 font-medium'>Artesanía en Madera</p>
           </div>
+          <a
+            href={contactWhatsAppUrl()}
+            target='_blank'
+            rel='noopener noreferrer'
+            aria-label={`Escríbanos por WhatsApp al ${localPhoneDisplay()}`}
+            className='flex shrink-0 items-center gap-2 rounded-full bg-[#25D366] px-3 py-2 text-white shadow-md transition-opacity hover:opacity-90 sm:px-4'
+          >
+            <WhatsAppIcon className='h-5 w-5 sm:h-6 sm:w-6' />
+            <span className='flex flex-col leading-tight'>
+              <span className='hidden text-[11px] font-medium opacity-90 sm:block'>Pedidos por WhatsApp</span>
+              <span className='text-sm font-bold sm:text-base'>{localPhoneDisplay()}</span>
+            </span>
+          </a>
         </div>
       </div>
 
