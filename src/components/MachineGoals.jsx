@@ -3,9 +3,9 @@ import toast from 'react-hot-toast'
 import { useBusiness } from '../context/BusinessContext'
 import { createMachine, deleteMachine, fetchBusinessMachines, updateMachine } from '../data/machines'
 import { fetchPaymentAmounts } from '../data/payments'
-import { daysBetween, moneyNIO, nicaraguaDay, nicaraguaToday, summarisePayments } from '../utils/finance'
+import { FIXED_EXCHANGE_RATE_TO_NIO, amountInNio, daysBetween, moneyNIO, nicaraguaDay, nicaraguaToday, summarisePayments } from '../utils/finance'
 
-const formInitial = { name: '', monthly_amount: '', cycle_day: '1', notes: '', is_active: true, shared_with: [] }
+const formInitial = { name: '', monthly_amount: '', amount_currency: 'NIO', cycle_day: '1', notes: '', is_active: true, shared_with: [] }
 
 const storageKey = (businessId) => `machine-goal:${businessId}`
 
@@ -140,6 +140,7 @@ export default function MachineGoals({ businessId }) {
         ? {
             name: machine.name,
             monthly_amount: String(machine.monthly_amount),
+            amount_currency: 'NIO',
             cycle_day: String(machine.cycle_day),
             notes: machine.notes || '',
             is_active: machine.is_active,
@@ -153,7 +154,8 @@ export default function MachineGoals({ businessId }) {
 
   const submitForm = async (event) => {
     event.preventDefault()
-    const amount = Number(form.monthly_amount)
+    // Goals are stored in córdobas; dollar amounts convert at the fixed rate.
+    const amount = amountInNio(form.monthly_amount, form.amount_currency)
     if (!form.name.trim()) return toast.error('Ponele un nombre a la máquina.')
     if (!Number.isFinite(amount) || amount < 0) return toast.error('El monto mensual no es válido.')
 
@@ -396,15 +398,31 @@ function MachineManager({ machines, editing, form, saving, businesses, businessI
           />
           <div className='grid grid-cols-2 gap-3'>
             <label className='block'>
-              <span className='text-xs text-gray-500'>Monto mensual (C$)</span>
-              <input
-                type='number'
-                min='0'
-                step='0.01'
-                value={form.monthly_amount}
-                onChange={field('monthly_amount')}
-                className='mt-1 w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
-              />
+              <span className='text-xs text-gray-500'>Monto mensual</span>
+              <div className='mt-1 flex gap-1.5'>
+                <select
+                  value={form.amount_currency}
+                  onChange={field('amount_currency')}
+                  aria-label='Moneda del monto mensual'
+                  className='shrink-0 px-2 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
+                >
+                  <option value='NIO'>C$</option>
+                  <option value='USD'>US$</option>
+                </select>
+                <input
+                  type='number'
+                  min='0'
+                  step='0.01'
+                  value={form.monthly_amount}
+                  onChange={field('monthly_amount')}
+                  className='min-w-0 flex-1 px-3 py-2 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
+                />
+              </div>
+              {form.amount_currency === 'USD' && Number.isFinite(amountInNio(form.monthly_amount, 'USD')) && (
+                <span className='mt-1 block text-[11px] text-gray-400'>
+                  = {moneyNIO(amountInNio(form.monthly_amount, 'USD'))} · tasa {FIXED_EXCHANGE_RATE_TO_NIO}
+                </span>
+              )}
             </label>
             <label className='block'>
               <span className='text-xs text-gray-500'>Día de corte</span>

@@ -1,4 +1,4 @@
-import { moneyNIO as money } from '../utils/finance'
+import { FIXED_EXCHANGE_RATE_TO_NIO, moneyNIO as money } from '../utils/finance'
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import AdminLogin from '../components/AdminLogin'
@@ -138,8 +138,6 @@ const STOCK_FLOW_OPTIONS = [
   { value: 'out', label: 'Salida', description: 'Venta o uso' },
   { value: 'adjustment', label: 'Corrección', description: 'Conteo físico' },
 ]
-
-const FIXED_EXCHANGE_RATE_TO_NIO = 36.6243
 
 const INVENTORY_UNIT_OPTIONS = [
   'unidad',

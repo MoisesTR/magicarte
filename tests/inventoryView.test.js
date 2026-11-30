@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { transform } from 'esbuild'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { moneyNIO as money } from '../src/utils/finance.js'
+import { FIXED_EXCHANGE_RATE_TO_NIO, moneyNIO as money } from '../src/utils/finance.js'
 import * as colors from '../src/utils/filamentColors.js'
 import * as wall from '../src/utils/filamentWall.js'
 
@@ -22,6 +22,7 @@ async function inventoryHarness(overrides = {}, business = { currentBusiness: { 
   let index = 0
   const deps = {
     money,
+    FIXED_EXCHANGE_RATE_TO_NIO,
     ...colors,
     ...wall,
     useState(initial) {

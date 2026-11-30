@@ -45,6 +45,20 @@ export function summarisePayments(payments) {
 
 const cents = (value) => Math.round(Number(value || 0) * 100)
 
+/** Fixed córdobas per US dollar used across the admin. */
+export const FIXED_EXCHANGE_RATE_TO_NIO = 36.6243
+
+/** Córdobas for an amount entered in 'USD' or 'NIO', rounded to cents; NaN when invalid. */
+export function amountInNio(value, currency = 'NIO') {
+  if (value === '' || value === null || value === undefined) return NaN
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return NaN
+  if (currency !== 'USD') return amount
+  // Trim binary noise first so exact half-cents (250 × 36.6243 = 9156.075) round up.
+  const converted = Number((amount * FIXED_EXCHANGE_RATE_TO_NIO).toPrecision(12))
+  return Math.round(Number(`${converted}e2`)) / 100
+}
+
 /**
  * Portion of received payments that covered delivery. A payment carries one
  * amount for product and delivery together, so each payment is split in
