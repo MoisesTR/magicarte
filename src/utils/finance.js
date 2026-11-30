@@ -1,7 +1,7 @@
 // Shared finance primitives so the dashboard and the machine goals always agree
 // on what "net" means and on which calendar day a payment belongs to.
 
-import { getPaymentSummary } from './orderPayments.js'
+import { getPaymentSummary, isBillableOrder, summarizeReceivables } from './orderPayments.js'
 export { COMMISSION_RATE } from './orderPayments.js'
 export const TZ = 'America/Managua'
 
@@ -41,6 +41,32 @@ export function nicaraguaDay(value) {
 export function summarisePayments(payments) {
   const { paid, paidCard, commission, net } = getPaymentSummary(payments, 0)
   return { paid, paidCard, commission, net }
+}
+
+const cents = (value) => Math.round(Number(value || 0) * 100)
+
+/**
+ * Portion of received payments that covered delivery. A payment carries one
+ * amount for product and delivery together, so each payment is split in
+ * proportion to its order's charge, never exceeding that order's delivery fee.
+ */
+export function deliveryShareOfPayments(payments = []) {
+  let deliveryCents = 0
+  for (const payment of payments) {
+    const productCents = cents(payment.orders?.total_amount)
+    const feeCents = cents(payment.orders?.delivery_fee)
+    if (feeCents <= 0) continue
+    const share = Math.round(cents(payment.amount) * feeCents / (productCents + feeCents))
+    deliveryCents += Math.min(Math.max(share, 0), feeCents)
+  }
+  return deliveryCents / 100
+}
+
+/** Charged, paid and pending amounts for billable, non-gift orders dated in a 'YYYY-MM' month. */
+export function summarizeMonthOrders(orders = [], month) {
+  const monthOrders = orders.filter(order =>
+    !order.is_gift && isBillableOrder(order) && String(order.order_date || '').slice(0, 7) === month)
+  return summarizeReceivables(monthOrders)
 }
 
 /** Whole days from one 'YYYY-MM-DD' to another (b - a). */

@@ -11,8 +11,10 @@ import MachineGoals from '../components/MachineGoals'
 import {
   COMMISSION_RATE,
   TZ,
+  deliveryShareOfPayments,
   moneyNIO as money,
   summarisePayments as summarise,
+  summarizeMonthOrders,
 } from '../utils/finance'
 
 function nicaraguaMonth(dateStr) {
@@ -217,6 +219,8 @@ export default function Finances() {
 
   const monthPayments = payments.filter(p => nicaraguaMonth(p.paid_at) === selectedMonth)
   const monthSummary = summarise(monthPayments)
+  const monthDelivery = deliveryShareOfPayments(monthPayments)
+  const monthOrders = summarizeMonthOrders(orders, selectedMonth)
 
   // Gifts are not collected; status eligibility and debt math share one contract.
   const receivableOrders = orders.filter(o => !o.is_gift && isBillableOrder(o))
@@ -311,6 +315,11 @@ export default function Finances() {
                 <div className='bg-gradient-to-br from-[#51c879]/10 to-[#50bfe6]/10 p-4 rounded-xl'>
                   <p className='text-xs text-gray-500 font-medium mb-1'>Ingresos brutos</p>
                   <p className='text-xl font-bold text-gray-900'>{money(monthSummary.paid)}</p>
+                  {monthDelivery > 0 && (
+                    <p className='text-[11px] text-gray-500 mt-0.5'>
+                      Incluye {money(monthDelivery)} de delivery · producto {money(monthSummary.paid - monthDelivery)}
+                    </p>
+                  )}
                 </div>
                 <div className='bg-gradient-to-br from-violet-50 to-violet-100 p-4 rounded-xl'>
                   <p className='text-xs text-violet-600 font-medium mb-1'>Comisión tarjeta</p>
@@ -327,6 +336,27 @@ export default function Finances() {
                   <p className='text-xs text-red-500 font-medium mb-1'>Pendiente de cobro</p>
                   <p className='text-xl font-bold text-red-900'>{money(totalPending)}</p>
                   <p className='text-[11px] text-red-400 mt-0.5'>Lo que los clientes aún le deben · {pendingOrders.length} pedido{pendingOrders.length !== 1 ? 's' : ''}</p>
+                </div>
+              </div>
+
+              <div className='mt-5 border-t border-gray-100 pt-4'>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>Pedidos de {monthLabel(selectedMonth)}</p>
+                <p className='text-[11px] text-gray-400 mt-0.5 mb-3'>
+                  {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes · incluye delivery
+                </p>
+                <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
+                  <div className='bg-slate-50 p-4 rounded-xl'>
+                    <p className='text-xs text-gray-500 font-medium mb-1'>Total de pedidos</p>
+                    <p className='text-xl font-bold text-gray-900'>{money(monthOrders.totalCharged)}</p>
+                  </div>
+                  <div className='bg-emerald-50 p-4 rounded-xl'>
+                    <p className='text-xs text-emerald-600 font-medium mb-1'>Pagado</p>
+                    <p className='text-xl font-bold text-emerald-900'>{money(monthOrders.totalPaid)}</p>
+                  </div>
+                  <div className='bg-red-50 p-4 rounded-xl'>
+                    <p className='text-xs text-red-500 font-medium mb-1'>Pendiente de pagar</p>
+                    <p className='text-xl font-bold text-red-900'>{money(monthOrders.pending)}</p>
+                  </div>
                 </div>
               </div>
             </div>
