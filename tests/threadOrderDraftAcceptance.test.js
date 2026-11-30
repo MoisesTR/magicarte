@@ -41,6 +41,7 @@ async function page(file, initial, imported = true, { failCreateOnce = false, fa
     if (name.endsWith('/useThreadOrderImport')) return { __esModule: true, default: () => ({ clearImport() {}, completeConversion: async id => { calls.push(['completeConversion', id]); return true } }) }
     if (name.endsWith('/useOrderCostQuotes')) return { __esModule: true, default: () => ({ data: {}, isFetching: false, error: null }) }
     if (name.endsWith('/useOrderDeepLink')) return { __esModule: true, default() {} }
+    if (name.endsWith('/useBoardTouchDrag')) return { __esModule: true, default: () => ({ nativeDrag: true, draggingId: null, hoverStatus: null, ghost: null, cardTouchProps: () => ({}), consumeClick: () => false }) }
     if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 2, currentBusiness: { slug: 'hikari', name: 'Hikari' } }) }
     if (name.endsWith('/supabaseClient')) return { supabase: {} }
     if (name.endsWith('/orderClientLink')) return clientLink

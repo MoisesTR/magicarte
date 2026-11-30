@@ -47,6 +47,7 @@ async function editor(file, { creating = false, insertError = null, deleteError 
     if (name.endsWith('/useThreadOrderImport')) return { __esModule: true, default: () => ({ clearImport() {}, completeConversion: async id => calls.push(['conversion', id]) }) }
     if (name.endsWith('/useOrderCostQuotes')) return { __esModule: true, default: () => ({ data: {}, isFetching: false, error: null }) }
     if (name.endsWith('/useOrderDeepLink')) return { __esModule: true, default() {} }
+    if (name.endsWith('/useBoardTouchDrag')) return { __esModule: true, default: () => ({ nativeDrag: true, draggingId: null, hoverStatus: null, ghost: null, cardTouchProps: () => ({}), consumeClick: () => false }) }
     if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 2, currentBusiness: { name: 'Magic Arte', slug: 'magic-arte' } }) }
     if (name.endsWith('/supabaseClient')) return { supabase: {} }
     if (name.endsWith('/data/clients')) return { findClientByNormalizedPhone: async () => ({ data: { id: 'client' } }), findClientByExactName: async () => ({ data: { id: 'client' } }), createClientReturning: async () => ({ data: { id: 'client' } }) }

@@ -7,6 +7,7 @@ import ThreadOrderDraftNotice from '../components/ThreadOrderDraftNotice'
 import useThreadOrderImport from '../hooks/useThreadOrderImport'
 import ThreadConversionNotice from '../components/ThreadConversionNotice'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
+import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { getOrderChargeTotal, getPaymentSummary } from '../utils/orderPayments'
 import OrderItemOptions from '../components/OrderItemOptions'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -660,16 +661,23 @@ export default function Orders() {
     }
   }
 
-  const handleBoardDrop = (newStatus) => {
-    if (!draggedOrderId) return
-    const order = orders.find(o => o.id === draggedOrderId)
+  const moveOrderToStatus = (orderId, newStatus) => {
+    const order = orders.find(o => o.id === orderId)
     if (order && order.status !== newStatus) {
       // Optimistic update
-      setOrders(prev => prev.map(o => o.id === draggedOrderId ? { ...o, status: newStatus } : o))
-      updateOrderStatus(draggedOrderId, newStatus)
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
+      updateOrderStatus(orderId, newStatus)
     }
+  }
+
+  const handleBoardDrop = (newStatus) => {
+    if (!draggedOrderId) return
+    moveOrderToStatus(draggedOrderId, newStatus)
     setDraggedOrderId(null)
   }
+
+  const touchDrag = useBoardTouchDrag(moveOrderToStatus)
+  const touchDraggedOrder = touchDrag.draggingId ? orders.find(o => o.id === touchDrag.draggingId) : null
 
   const addPayment = async () => {
     if (!editingOrder) return
@@ -1404,6 +1412,15 @@ export default function Orders() {
                     </button>
                   </div>
                 )}
+              {touchDrag.ghost && touchDraggedOrder && (
+                <div
+                  className='pointer-events-none fixed z-50 max-w-[70vw] -translate-x-1/2 -translate-y-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-800 shadow-lg'
+                  style={{ left: touchDrag.ghost.x, top: touchDrag.ghost.y - 12 }}
+                >
+                  <span className='mr-1 font-medium text-gray-400'>#{touchDraggedOrder.order_number}</span>
+                  {displayName(touchDraggedOrder)}
+                </div>
+              )}
               <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4'>
                 {[
                   { key: 'pending',     label: 'Pendiente',           dot: 'bg-yellow-400', headerBg: 'bg-yellow-50',  textColor: 'text-yellow-800', border: 'border-yellow-100', badgeBg: 'bg-yellow-100' },
@@ -1432,7 +1449,8 @@ export default function Orders() {
                         <span className={`${col.badgeBg} ${col.textColor} px-2 py-0.5 rounded-full text-xs font-bold`}>{colOrders.length}</span>
                       </div>
                       <div
-                        className={`bg-gray-50 p-2 space-y-2 min-h-[200px] max-h-[70vh] overflow-y-auto transition-colors ${draggedOrderId ? 'ring-2 ring-inset ring-gray-300 ring-dashed' : ''}`}
+                        data-board-status={col.key}
+                        className={`bg-gray-50 p-2 space-y-2 min-h-[200px] max-h-[70vh] overflow-y-auto transition-colors ${draggedOrderId || touchDrag.draggingId ? 'ring-2 ring-inset ring-gray-300 ring-dashed' : ''} ${touchDrag.hoverStatus === col.key ? 'bg-gray-100' : ''}`}
                         onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('bg-gray-100') }}
                         onDragLeave={(e) => { e.currentTarget.classList.remove('bg-gray-100') }}
                         onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('bg-gray-100'); handleBoardDrop(col.key) }}
@@ -1448,11 +1466,12 @@ export default function Orders() {
                           return (
                             <div
                               key={order.id}
-                              draggable
+                              draggable={touchDrag.nativeDrag}
                               onDragStart={() => setDraggedOrderId(order.id)}
                               onDragEnd={() => setDraggedOrderId(null)}
-                              className={`bg-white rounded-xl p-3 border border-gray-100 hover:border-gray-200 hover:shadow-sm transition-all cursor-grab active:cursor-grabbing ${draggedOrderId === order.id ? 'opacity-40 scale-95' : ''}`}
-                              onClick={() => editOrder(order)}
+                              {...touchDrag.cardTouchProps(order.id)}
+                              className={`bg-white rounded-xl p-3 border border-gray-100 hover:border-gray-200 hover:shadow-sm transition-all cursor-grab active:cursor-grabbing select-none ${draggedOrderId === order.id || touchDrag.draggingId === order.id ? 'opacity-40 scale-95' : ''}`}
+                              onClick={() => { if (!touchDrag.consumeClick()) editOrder(order) }}
                             >
                               <div className='flex items-start justify-between gap-1 mb-1.5'>
                                 <span className='font-semibold text-sm text-gray-800 leading-tight min-w-0'>
