@@ -25,18 +25,20 @@ export async function fetchBusinessMachines(businessId) {
 }
 
 /** Create a machine linked to every business id in `linkedBusinessIds` (first one becomes its primary business). */
+// The id is generated here because RLS only lets a user read a machine through
+// its business links: asking the insert to return the row (INSERT … RETURNING)
+// fails before those links exist.
 export async function createMachine(machine, linkedBusinessIds) {
-  const { data, error } = await supabase
+  const id = crypto.randomUUID()
+  const { error } = await supabase
     .from('business_machines')
-    .insert([{ ...machine, business_id: linkedBusinessIds[0] }])
-    .select('id')
-    .single()
+    .insert([{ id, ...machine, business_id: linkedBusinessIds[0] }])
   if (error) return { data: null, error }
 
   const { error: linkError } = await supabase
     .from('business_machine_links')
-    .insert(linkedBusinessIds.map((businessId) => ({ machine_id: data.id, business_id: businessId })))
-  return { data, error: linkError || null }
+    .insert(linkedBusinessIds.map((businessId) => ({ machine_id: id, business_id: businessId })))
+  return { data: { id }, error: linkError || null }
 }
 
 /** Update a machine's fields and replace its full set of linked businesses. */
