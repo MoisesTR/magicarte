@@ -39,3 +39,8 @@ test('Finances shows cash received, sales and what is owed under plain names', a
   for (const label of ['Dinero que entró en', 'Ventas de', 'Falta cobrar', 'Te deben en total']) assert.match(page, new RegExp(label))
   for (const old of ['Ingresos brutos', 'Pendiente de pagar', 'Resumen del mes']) assert.doesNotMatch(page, new RegExp(old))
 })
+
+test('the month summary does not break out delivery', async () => {
+  const page = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /de delivery/)
+})

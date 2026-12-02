@@ -12,7 +12,6 @@ import {
   COMMISSION_RATE,
   TZ,
   cashBySaleMonth,
-  deliveryShareOfPayments,
   moneyNIO as money,
   nicaraguaMonth,
   summarisePayments as summarise,
@@ -215,7 +214,6 @@ export default function Finances() {
 
   const monthPayments = payments.filter(p => nicaraguaMonth(p.paid_at) === selectedMonth)
   const monthSummary = summarise(monthPayments)
-  const monthDelivery = deliveryShareOfPayments(monthPayments)
   const monthOrders = summarizeMonthOrders(orders, selectedMonth)
   const monthCash = cashBySaleMonth(payments, selectedMonth)
 
@@ -333,9 +331,6 @@ export default function Finances() {
                     </div>
                   </div>
                 )}
-                {monthDelivery > 0 && (
-                  <p className='text-[11px] text-gray-400 mt-3'>Incluye {money(monthDelivery)} de delivery</p>
-                )}
               </div>
 
               <div className='bg-white rounded-2xl shadow-soft p-5'>
@@ -343,7 +338,6 @@ export default function Finances() {
                 <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.totalCharged)}</p>
                 <p className='text-[11px] text-gray-400 mt-0.5'>
                   {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes
-                  {monthOrders.deliveryTotal > 0 ? ` · incluye ${money(monthOrders.deliveryTotal)} de delivery` : ''}
                 </p>
                 <div className='mt-4 space-y-1.5 text-sm'>
                   <div className='flex justify-between gap-3'>
