@@ -5,12 +5,13 @@
 // those columns is left untouched.
 import { daysBetween } from './finance.js'
 
-export const DESIGN_STATES = ['design_todo', 'design_sent', 'design_approved']
+export const DESIGN_STATES = ['design_todo', 'design_in_progress', 'design_sent', 'design_approved']
 const LATE_AFTER_DAYS = 2
 const CLOSED_STATUSES = ['completed', 'canceled']
 
 export const designLabels = {
   design_todo: 'Diseño por hacer',
+  design_in_progress: 'Diseño en progreso',
   design_sent: 'Diseño enviado',
   design_approved: 'Diseño aprobado',
 }
@@ -20,7 +21,7 @@ export function designState(order) {
 }
 
 export function nextDesignState(state) {
-  return { design_todo: 'design_sent', design_sent: 'design_approved' }[state] || null
+  return { design_todo: 'design_in_progress', design_in_progress: 'design_sent', design_sent: 'design_approved' }[state] || null
 }
 
 function sentDays(order, today) {
@@ -32,8 +33,9 @@ export function designBadge(order, today) {
   const state = designState(order)
   if (!state) return null
   const next = nextDesignState(state)
-  const nextLabel = next === 'design_sent' ? 'Marcar enviado' : next === 'design_approved' ? 'Marcar aprobado' : null
+  const nextLabel = { design_in_progress: 'Empezar diseño', design_sent: 'Marcar enviado', design_approved: 'Marcar aprobado' }[next] || null
   if (state === 'design_todo') return { state, label: `🎨 ${designLabels.design_todo}`, className: 'bg-orange-100 text-orange-800', overdue: false, nextLabel }
+  if (state === 'design_in_progress') return { state, label: `✏️ ${designLabels.design_in_progress}`, className: 'bg-violet-100 text-violet-800', overdue: false, nextLabel }
   if (state === 'design_approved') return { state, label: `✅ ${designLabels.design_approved}`, className: 'bg-green-100 text-green-800', overdue: false, nextLabel }
   const days = sentDays(order, today)
   const overdue = days >= LATE_AFTER_DAYS
@@ -56,13 +58,14 @@ export function designPayload(previousOrder, nextState, today) {
   return { follow_up_reason: next, follow_up_date: next === 'design_sent' ? today : null }
 }
 
-/** Open orders waiting on a design: to do, sent, and sent too long ago. */
+/** Open orders waiting on a design: to do, in progress, sent, and sent too long ago. */
 export function summarizeDesigns(orders = [], today) {
-  const counts = { design_todo: 0, design_sent: 0, overdue: 0 }
+  const counts = { design_todo: 0, design_in_progress: 0, design_sent: 0, overdue: 0 }
   for (const order of orders) {
     if (CLOSED_STATUSES.includes(order.status)) continue
     const state = designState(order)
     if (state === 'design_todo') counts.design_todo += 1
+    if (state === 'design_in_progress') counts.design_in_progress += 1
     if (state === 'design_sent') {
       counts.design_sent += 1
       if (designBadge(order, today).overdue) counts.overdue += 1

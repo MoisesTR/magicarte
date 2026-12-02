@@ -1205,10 +1205,11 @@ export default function Orders() {
           </div>
 
           {/* Diseños pendientes: toque para filtrar, toque de nuevo para ver todo */}
-          {(designCounts.design_todo > 0 || designCounts.design_sent > 0 || filterDesign !== 'all') && (
+          {(designCounts.design_todo > 0 || designCounts.design_in_progress > 0 || designCounts.design_sent > 0 || filterDesign !== 'all') && (
             <div className='mt-3 flex flex-wrap items-center gap-2 text-sm'>
               {[
                 { key: 'design_todo', label: `🎨 ${designCounts.design_todo} por hacer`, on: 'bg-orange-100 text-orange-800 border-orange-300' },
+                { key: 'design_in_progress', label: `✏️ ${designCounts.design_in_progress} en progreso`, on: 'bg-violet-100 text-violet-800 border-violet-300' },
                 { key: 'design_sent', label: `📤 ${designCounts.design_sent} esperando aprobación${designCounts.overdue ? ` · ${designCounts.overdue} con más de 2 días` : ''}`, on: designCounts.overdue ? 'bg-red-100 text-red-800 border-red-300' : 'bg-sky-100 text-sky-800 border-sky-300' },
               ].map(chip => (
                 <button
@@ -2108,6 +2109,7 @@ export default function Orders() {
                       >
                         <option value=''>No necesita diseño</option>
                         <option value='design_todo'>🎨 {designLabels.design_todo}</option>
+                        <option value='design_in_progress'>✏️ {designLabels.design_in_progress}</option>
                         <option value='design_sent'>📤 {designLabels.design_sent} (esperando aprobación)</option>
                         <option value='design_approved'>✅ {designLabels.design_approved}</option>
                       </select>
