@@ -60,12 +60,21 @@ test('a very long chat keeps its most recent part, where the order is agreed', (
   assert.ok(result.conversation.endsWith('FINAL'))
 })
 
-test('New order lets the owner paste a WhatsApp chat and fill the form with AI', async () => {
+test('New order imports a WhatsApp chat file (no pasted text) and fills the form with AI', async () => {
   const page = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
-  assert.match(page, /Pegar conversación de WhatsApp/)
-  assert.match(page, /Completar con IA/)
+  assert.match(page, /Importar chat de WhatsApp/)
+  assert.doesNotMatch(page, /Pegar conversación de WhatsApp/)
+  assert.doesNotMatch(page, /aria-label='Conversación copiada de WhatsApp'/)
+  assert.doesNotMatch(page, /Completar con IA/)
   assert.match(page, /conversationForDraft\(/)
   assert.match(page, /orderDraft\.begin\(/)
+})
+
+test('the chat file can be dragged and dropped onto the import area', async () => {
+  const page = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
+  assert.match(page, /onDragOver=/)
+  assert.match(page, /onDrop=\{[^}]*loadChatFile\(e\.dataTransfer\.files/)
+  assert.match(page, /Arrastre aquí/)
 })
 
 test('the AI turns an agreed set price into a per-piece price instead of leaving it at zero', () => {

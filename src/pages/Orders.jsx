@@ -95,7 +95,7 @@ export default function Orders() {
   const [filterMonth, setFilterMonth] = useState(currentMonth)
   const [filterDelivery, setFilterDelivery] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [pastedChat, setPastedChat] = useState('')
+  const [chatDragging, setChatDragging] = useState(false)
   const [chatFileName, setChatFileName] = useState('')
   const [draggedOrderId, setDraggedOrderId] = useState(null)
   const [filterGift, setFilterGift] = useState('no_gifts')
@@ -287,10 +287,10 @@ export default function Orders() {
   }
 
   // The pasted chat goes through the same AI draft as a WhatsApp thread; owner edits always win.
-  const fillFromChat = async (text = pastedChat) => {
+  const fillFromChat = async (text) => {
     const chat = conversationForDraft(text, loadOurSenders())
     if (!chat.conversation) {
-      toast.error('Pegue primero la conversación de WhatsApp.')
+      toast.error('El archivo no tiene una conversación de WhatsApp.')
       return
     }
     const items = formData.items.length ? formData.items : [{
@@ -309,7 +309,6 @@ export default function Orders() {
       if (client) start = applyClientMatch(start, client)
     }
     orderDraft.begin(start, { conversation: chat.conversation })
-    setPastedChat('')
   }
 
   const loadChatFile = async (file) => {
@@ -648,8 +647,8 @@ export default function Orders() {
     setEditingOrder(null)
     setEditPayments([])
     setPaymentForm({ amount: '', method: 'transferencia', paid_at: nicaraguaToday(), note: '' })
-    setPastedChat('')
     setChatFileName('')
+    setChatDragging(false)
     setClientMatches([])
     setClientSearchOpen(false)
     setShowForm(false)
@@ -1861,38 +1860,28 @@ export default function Orders() {
                   <ThreadOrderDraftNotice draft={orderDraft} />
 
                   {!editingOrder && orderDraft.status !== 'loading' && (
-                    <details className='rounded-xl border border-gray-200 p-3'>
-                      <summary className='min-h-10 cursor-pointer text-sm font-semibold text-gray-700'>Pegar conversación de WhatsApp</summary>
+                    <div className='rounded-xl border border-gray-200 p-3'>
+                      <p className='text-sm font-semibold text-gray-700'>Importar chat de WhatsApp</p>
                       <p className='my-2 text-xs text-gray-500'>
-                        Suba el chat exportado (.zip o .txt) o péguelo aquí. La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
+                        La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
                       </p>
-                      <label className='mb-2 block text-xs font-medium text-gray-600'>
-                        Chat exportado (.zip o .txt)
+                      <label
+                        onDragOver={(e) => { e.preventDefault(); setChatDragging(true) }}
+                        onDragLeave={() => setChatDragging(false)}
+                        onDrop={(e) => { e.preventDefault(); setChatDragging(false); loadChatFile(e.dataTransfer.files?.[0]) }}
+                        className={`flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-4 text-center text-sm transition-colors ${chatDragging ? 'border-[#51c879] bg-[#51c879]/10 text-[#2f9e5b]' : 'border-gray-300 text-gray-500 hover:border-[#51c879]'}`}
+                      >
+                        <span className='font-semibold'>Arrastre aquí el chat exportado (.zip o .txt)</span>
+                        <span className='mt-1 text-xs'>o toque para elegirlo</span>
                         <input
                           type='file'
                           accept='.zip,.txt'
                           onChange={(e) => { loadChatFile(e.target.files?.[0]); e.target.value = '' }}
-                          className='mt-1 block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-semibold'
+                          className='sr-only'
                         />
-                        {chatFileName && <span className='mt-1 block text-xs font-semibold text-[#2f9e5b]'>Cargado: {chatFileName}</span>}
                       </label>
-                      <textarea
-                        aria-label='Conversación copiada de WhatsApp'
-                        value={pastedChat}
-                        onChange={(e) => setPastedChat(e.target.value)}
-                        rows={6}
-                        className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
-                        placeholder='[10:01, 1/12/2026] +505 8888 8888: Buenas, quiero 3 esferas…'
-                      />
-                      <button
-                        type='button'
-                        onClick={() => fillFromChat()}
-                        disabled={!pastedChat.trim()}
-                        className='mt-2 min-h-10 px-4 py-2 bg-[#51c879] text-white rounded-lg text-sm font-semibold hover:bg-[#45b56a] transition-colors disabled:opacity-40'
-                      >
-                        Completar con IA
-                      </button>
-                    </details>
+                      {chatFileName && <p className='mt-2 text-xs font-semibold text-[#2f9e5b]'>Cargado: {chatFileName}</p>}
+                    </div>
                   )}
 
                   {sourceQuote && !editingOrder && (
