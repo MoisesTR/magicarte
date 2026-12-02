@@ -51,3 +51,16 @@ export function summarizeReceivables(orders) {
   }
   return { ...totals, totalCharged: totals.totalCharged / 100, totalPaid: totals.totalPaid / 100, pending: totals.pending / 100 }
 }
+
+/** Payment typed while creating an order; nothing is recorded without a positive amount. */
+export function initialOrderPayment(form, orderId, today) {
+  const amount = toNumber(form?.amount)
+  if (amount <= 0) return null
+  return {
+    order_id: orderId,
+    amount,
+    method: form.method,
+    paid_at: form.paid_at || today,
+    note: form.note?.trim() || null,
+  }
+}

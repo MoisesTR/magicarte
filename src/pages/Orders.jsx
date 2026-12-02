@@ -8,7 +8,7 @@ import useThreadOrderImport from '../hooks/useThreadOrderImport'
 import ThreadConversionNotice from '../components/ThreadConversionNotice'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
-import { getOrderChargeTotal, getPaymentSummary } from '../utils/orderPayments'
+import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../utils/orderPayments'
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -559,8 +559,19 @@ export default function Orders() {
         params.delete('entrega')
         navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true })
       }
+      let paymentFailed = false
+      const payment = editingOrder ? null : initialOrderPayment(paymentForm, orderId, nicaraguaToday())
+      if (payment) {
+        const { error: paymentError } = await addPaymentRow(payment, currentBusinessId)
+        if (paymentError) {
+          paymentFailed = true
+          console.error('Error recording initial payment:', paymentError)
+        }
+      }
+
       if (!editingOrder) await threadImport.completeConversion(orderId)
       toast.success(editingOrder ? 'Pedido actualizado!' : 'Pedido creado!')
+      if (paymentFailed) toast.error('Pedido creado, pero no se pudo registrar el pago. Agréguelo desde el pedido.')
       if (clientLinkFailed) toast.error('Pedido guardado, pero no se pudo vincular el cliente.')
       resetForm()
       fetchOrders()
@@ -580,6 +591,7 @@ export default function Orders() {
     setFormData(newOrderForm(nicaraguaToday()))
     setEditingOrder(null)
     setEditPayments([])
+    setPaymentForm({ amount: '', method: 'transferencia', paid_at: nicaraguaToday(), note: '' })
     setClientMatches([])
     setClientSearchOpen(false)
     setShowForm(false)
@@ -2014,9 +2026,6 @@ export default function Orders() {
                             </span>
                           </div>
 
-                          {!editingOrder ? (
-                            <p className='text-sm text-gray-400'>Guarde el pedido para registrar pagos.</p>
-                          ) : (
                             <>
                               {editPayments.length === 0 ? (
                                 <p className='text-sm text-gray-400 mb-3'>Sin pagos registrados.</p>
@@ -2125,13 +2134,17 @@ export default function Orders() {
                                     placeholder='anticipo, saldo...'
                                   />
                                 </div>
-                                <button
-                                  type='button'
-                                  onClick={addPayment}
-                                  className='px-4 py-2 bg-[#51c879] text-white rounded-lg text-sm font-semibold hover:bg-[#45b56a] transition-colors'
-                                >
-                                  + Pago
-                                </button>
+                                {editingOrder ? (
+                                  <button
+                                    type='button'
+                                    onClick={addPayment}
+                                    className='px-4 py-2 bg-[#51c879] text-white rounded-lg text-sm font-semibold hover:bg-[#45b56a] transition-colors'
+                                  >
+                                    + Pago
+                                  </button>
+                                ) : (
+                                  <p className='w-full text-xs text-gray-500'>El pago se registrará al crear el pedido. Déjelo en blanco si aún no ha pagado.</p>
+                                )}
                               </div>
                               ) : (
                                 draftTotal < 0.009
@@ -2139,7 +2152,6 @@ export default function Orders() {
                                   : <p className='text-sm text-gray-400'>Pedido pagado por completo. Para ajustar, use el botón Borrar de un pago en la lista de arriba.</p>
                               )}
                             </>
-                          )}
                         </div>
                       )
                     })()}
