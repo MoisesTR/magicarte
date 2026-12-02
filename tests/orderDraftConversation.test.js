@@ -67,3 +67,9 @@ test('New order lets the owner paste a WhatsApp chat and fill the form with AI',
   assert.match(page, /conversationForDraft\(/)
   assert.match(page, /orderDraft\.begin\(/)
 })
+
+test('the AI turns an agreed set price into a per-piece price instead of leaving it at zero', () => {
+  const { instructions } = buildOrderDraftRequest(validateOrderDraftInput({ thread: { conversation: 'Cliente: hola' }, catalog }))
+  assert.match(instructions, /Negocio ofrece un precio y el Cliente lo acepta/)
+  assert.match(instructions, /divida el precio del paquete entre el total de piezas/)
+})
