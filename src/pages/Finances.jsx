@@ -11,6 +11,7 @@ import MachineGoals from '../components/MachineGoals'
 import {
   COMMISSION_RATE,
   TZ,
+  cashBySaleMonth,
   deliveryShareOfPayments,
   moneyNIO as money,
   nicaraguaMonth,
@@ -216,6 +217,7 @@ export default function Finances() {
   const monthSummary = summarise(monthPayments)
   const monthDelivery = deliveryShareOfPayments(monthPayments)
   const monthOrders = summarizeMonthOrders(orders, selectedMonth)
+  const monthCash = cashBySaleMonth(payments, selectedMonth)
 
   // Gifts are not collected; status eligibility and debt math share one contract.
   const receivableOrders = orders.filter(o => !o.is_gift && isBillableOrder(o))
@@ -300,65 +302,72 @@ export default function Finances() {
                   <option key={m} value={m}>{monthLabel(m)}</option>
                 ))}
               </select>
-              <p className='text-xs text-gray-400'>Mostrando pagos recibidos en este mes</p>
+              <p className='text-xs text-gray-400'>Elija el mes</p>
             </div>
 
-            {/* ── Resumen del mes ── */}
-            <div className='bg-white rounded-2xl shadow-soft p-5'>
-              <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4'>Resumen del mes</p>
-              <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
-                <div className='bg-gradient-to-br from-[#51c879]/10 to-[#50bfe6]/10 p-4 rounded-xl'>
-                  <p className='text-xs text-gray-500 font-medium mb-1'>Ingresos brutos</p>
-                  <p className='text-xl font-bold text-gray-900'>{money(monthSummary.paid)}</p>
-                  {monthDelivery > 0 && (
-                    <p className='text-[11px] text-gray-500 mt-0.5'>
-                      Incluye {money(monthDelivery)} de delivery · producto {money(monthSummary.paid - monthDelivery)}
-                    </p>
-                  )}
-                </div>
-                <div className='bg-gradient-to-br from-violet-50 to-violet-100 p-4 rounded-xl'>
-                  <p className='text-xs text-violet-600 font-medium mb-1'>Comisión tarjeta</p>
-                  <p className='text-xl font-bold text-violet-900'>− {money(monthSummary.commission)}</p>
-                  {monthSummary.paidCard > 0 && (
-                    <p className='text-[11px] text-violet-400 mt-0.5'>de {money(monthSummary.paidCard)} en tarjeta</p>
-                  )}
-                </div>
-                <div className='bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-xl'>
-                  <p className='text-xs text-emerald-600 font-medium mb-1'>Neto recibido</p>
-                  <p className='text-xl font-bold text-emerald-900'>{money(monthSummary.net)}</p>
-                </div>
-                <div className='bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-xl'>
-                  <p className='text-xs text-red-500 font-medium mb-1'>Pendiente de cobro</p>
-                  <p className='text-xl font-bold text-red-900'>{money(totalPending)}</p>
-                  <p className='text-[11px] text-red-400 mt-0.5'>Lo que los clientes aún le deben · {pendingOrders.length} pedido{pendingOrders.length !== 1 ? 's' : ''}</p>
-                </div>
+            {/* ── Mes: dinero que entró (caja) y ventas (pedidos con fecha en el mes) ── */}
+            <div className='grid grid-cols-1 md:grid-cols-2 gap-5'>
+              <div className='bg-white rounded-2xl shadow-soft p-5'>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>💰 Dinero que entró en {monthLabel(selectedMonth)}</p>
+                <p className='text-3xl font-bold text-emerald-700 mt-2'>{money(monthSummary.paid)}</p>
+                <p className='text-[11px] text-gray-400 mt-0.5'>Pagos recibidos este mes, de cualquier pedido</p>
+                {monthCash.length > 0 && (
+                  <div className='mt-4 space-y-1.5 text-sm'>
+                    {monthCash.map(row => (
+                      <div key={row.month ?? 'sin-fecha'} className='flex justify-between gap-3'>
+                        <span className='text-gray-500'>{row.month ? `De ventas de ${monthLabel(row.month)}` : 'De pedidos sin fecha'}</span>
+                        <span className='font-semibold text-gray-800 tabular-nums'>{money(row.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {monthSummary.commission > 0 && (
+                  <div className='mt-3 border-t border-gray-100 pt-3 space-y-1 text-sm'>
+                    <div className='flex justify-between gap-3'>
+                      <span className='text-violet-600'>Comisión tarjeta (de {money(monthSummary.paidCard)})</span>
+                      <span className='font-semibold text-violet-700 tabular-nums'>− {money(monthSummary.commission)}</span>
+                    </div>
+                    <div className='flex justify-between gap-3'>
+                      <span className='text-gray-600 font-medium'>Le queda</span>
+                      <span className='font-bold text-emerald-700 tabular-nums'>{money(monthSummary.net)}</span>
+                    </div>
+                  </div>
+                )}
+                {monthDelivery > 0 && (
+                  <p className='text-[11px] text-gray-400 mt-3'>Incluye {money(monthDelivery)} de delivery</p>
+                )}
               </div>
 
-              <div className='mt-5 border-t border-gray-100 pt-4'>
-                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>Pedidos de {monthLabel(selectedMonth)}</p>
-                <p className='text-[11px] text-gray-400 mt-0.5 mb-3'>
+              <div className='bg-white rounded-2xl shadow-soft p-5'>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>🛍️ Ventas de {monthLabel(selectedMonth)}</p>
+                <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.totalCharged)}</p>
+                <p className='text-[11px] text-gray-400 mt-0.5'>
                   {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes
+                  {monthOrders.deliveryTotal > 0 ? ` · incluye ${money(monthOrders.deliveryTotal)} de delivery` : ''}
                 </p>
-                <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
-                  <div className='bg-slate-50 p-4 rounded-xl'>
-                    <p className='text-xs text-gray-500 font-medium mb-1'>Total de pedidos</p>
-                    <p className='text-xl font-bold text-gray-900'>{money(monthOrders.productTotal)}</p>
-                    <p className='text-[11px] text-gray-400 mt-0.5'>Sin delivery</p>
+                <div className='mt-4 space-y-1.5 text-sm'>
+                  <div className='flex justify-between gap-3'>
+                    <span className='text-gray-500'>Ya cobrado</span>
+                    <span className='font-semibold text-emerald-700 tabular-nums'>{money(monthOrders.totalPaid)}</span>
                   </div>
-                  <div className='bg-sky-50 p-4 rounded-xl'>
-                    <p className='text-xs text-sky-600 font-medium mb-1'>Delivery</p>
-                    <p className='text-xl font-bold text-sky-900'>{money(monthOrders.deliveryTotal)}</p>
-                  </div>
-                  <div className='bg-emerald-50 p-4 rounded-xl'>
-                    <p className='text-xs text-emerald-600 font-medium mb-1'>Pagado</p>
-                    <p className='text-xl font-bold text-emerald-900'>{money(monthOrders.totalPaid)}</p>
-                  </div>
-                  <div className='bg-red-50 p-4 rounded-xl'>
-                    <p className='text-xs text-red-500 font-medium mb-1'>Pendiente de pagar</p>
-                    <p className='text-xl font-bold text-red-900'>{money(monthOrders.pending)}</p>
+                  <div className='flex justify-between gap-3'>
+                    <span className='text-gray-500'>Falta cobrar</span>
+                    <span className={`font-semibold tabular-nums ${monthOrders.pending > 0 ? 'text-red-600' : 'text-gray-400'}`}>{money(monthOrders.pending)}</span>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 ${totalPending > 0 ? 'bg-red-50' : 'bg-emerald-50'}`}>
+              <div className='min-w-0'>
+                <p className={`text-sm font-semibold ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Te deben en total (todos los meses)</p>
+                <p className='text-xs text-gray-500 mt-0.5 break-words'>
+                  {pendingOrders.length === 0
+                    ? 'Nadie le debe. ¡Todo cobrado!'
+                    : `${pendingOrders.length} pedido${pendingOrders.length !== 1 ? 's' : ''}: ${pendingOrders.slice(0, 3).map(o => o.customer_name || (o.order_number ? `#${o.order_number}` : 'Sin nombre')).join(', ')}${pendingOrders.length > 3 ? '…' : ''}`}
+                </p>
+              </div>
+              <p className={`text-xl font-bold tabular-nums ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{money(totalPending)}</p>
             </div>
 
             <MachineGoals businessId={currentBusinessId} />

@@ -111,3 +111,17 @@ export function moneyNIO(value) {
     maximumFractionDigits: 2,
   }).format(amount)}`
 }
+
+/** Cash received in a month, grouped by the month each paid order was sold (newest first). */
+export function cashBySaleMonth(payments = [], month) {
+  const totals = new Map()
+  for (const payment of payments) {
+    if (nicaraguaMonth(payment.paid_at) !== month) continue
+    const orderDate = payment.orders?.order_date
+    const saleMonth = orderDate ? String(orderDate).slice(0, 7) : null
+    totals.set(saleMonth, (totals.get(saleMonth) || 0) + cents(payment.amount))
+  }
+  return [...totals]
+    .sort(([a], [b]) => (a === null) - (b === null) || String(b).localeCompare(String(a)))
+    .map(([saleMonth, amount]) => ({ month: saleMonth, amount: amount / 100 }))
+}

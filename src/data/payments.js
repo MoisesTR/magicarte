@@ -5,7 +5,7 @@ import { TABLE } from '../utils/constants'
 
 const PAYMENTS_SELECT =
   'id, order_id, amount, method, paid_at, note, created_at, ' +
-  'orders(order_number, customer_name, total_amount, delivery_fee, client_id, clients(name))'
+  'orders(order_number, customer_name, order_date, total_amount, delivery_fee, client_id, clients(name))'
 
 /** Payments (with order/client join) for a business — used by Finances. */
 export function fetchPaymentsForBusiness(businessId) {

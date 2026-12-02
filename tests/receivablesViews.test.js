@@ -52,7 +52,7 @@ test('Finances and Clients use identical real receivables calculations for the s
   const expected = { totalCharged: 130.3, totalPaid: 55, pending: 80.3, count: 2 }
   assert.ok(finances.summaries.some(summary => JSON.stringify(summary) === JSON.stringify(expected)), 'Finances must calculate billable debt through the shared contract')
   assert.ok(clients.summaries.some(summary => JSON.stringify(summary) === JSON.stringify(expected)), 'Clients must calculate the same per-client receivables, including payments')
-  assert.match(textOf(finances.tree), /Pendiente de cobroC\$ 80/)
+  assert.match(textOf(finances.tree), /Te deben en total \(todos los meses\)1 pedido: Sin nombreC\$ 80/)
   assert.match(textOf(clients.tree), /130/, 'ranking still uses gross charged, not paid or balance')
 })
 
