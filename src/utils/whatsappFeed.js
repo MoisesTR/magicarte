@@ -572,7 +572,7 @@ export function saveOurSenders(names, storage) {
     /* Session-only configuration still works. */
   }
 }
-const oursIncludes = (sender, names) =>
+export const oursIncludes = (sender, names) =>
   names.some((name) => normalize(name) === normalize(sender))
 function validDate(year, month, day) {
   const result = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`

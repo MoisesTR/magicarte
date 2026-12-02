@@ -1,6 +1,6 @@
-import { threadOrderPrefill } from './whatsappFeed.js'
+import { threadOrderPrefill, parseWhatsAppChat, oursIncludes } from './whatsappFeed.js'
 export { hasOrderLines } from './whatsappFeed.js'
-import { validateOrderDraftInput, validateOrderDraft } from '../../api/_lib/orderDraftFromThread.js'
+import { validateOrderDraftInput, validateOrderDraft, MAX_CONVERSATION_LENGTH } from '../../api/_lib/orderDraftFromThread.js'
 
 const clone = value => structuredClone(value)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -117,5 +117,22 @@ export function threadOrderDeliveryFields(form) {
     recipient_name: delivery ? form.recipient_name?.trim() || null : null,
     recipient_phone: delivery ? form.recipient_phone?.trim() || null : null,
     estimated_delivery_date: form.estimated_delivery_date || null,
+  }
+}
+
+/**
+ * A pasted WhatsApp chat for the AI: each message labeled Cliente/Negocio so sender
+ * phones never leave the browser, the customer's phone kept for the form, and the
+ * most recent part kept when the chat is too long (that is where the order is agreed).
+ */
+export function conversationForDraft(pasted, ourSenders = []) {
+  const parsed = parseWhatsAppChat(pasted, ourSenders)
+  const text = parsed.messages.length
+    ? parsed.messages.map(m => `${oursIncludes(m.sender, ourSenders) ? 'Negocio' : 'Cliente'}: ${m.text.trim()}`).join('\n')
+    : String(pasted || '').trim()
+  return {
+    conversation: text.slice(-MAX_CONVERSATION_LENGTH),
+    customer_phone: parsed.customer_phone,
+    customer_name: parsed.customer_name || '',
   }
 }

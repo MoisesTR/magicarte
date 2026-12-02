@@ -39,6 +39,8 @@ import {
 } from '../data/clients'
 import { addPayment as addPaymentRow, deletePayment as deletePaymentRow } from '../data/payments'
 import toast from 'react-hot-toast'
+import { conversationForDraft } from '../utils/orderDraftFromThread'
+import { loadOurSenders } from '../utils/whatsappFeed'
 import { fetchCalcQuote, fetchOrderForQuote, fetchProductForQuote } from '../data/calcQuotes'
 import { newOrderForm, orderFormFromQuote, calculatorDataFromQuote } from '../utils/quoteForms'
 
@@ -91,6 +93,7 @@ export default function Orders() {
   const [filterMonth, setFilterMonth] = useState(currentMonth)
   const [filterDelivery, setFilterDelivery] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [pastedChat, setPastedChat] = useState('')
   const [draggedOrderId, setDraggedOrderId] = useState(null)
   const [filterGift, setFilterGift] = useState('no_gifts')
   const [filterPayment, setFilterPayment] = useState('all')
@@ -278,6 +281,26 @@ export default function Orders() {
     if (request !== productRequest.current) return
     setProducts(data || [])
     setCatalogBusinessId(businessId)
+  }
+
+  // The pasted chat goes through the same AI draft as a WhatsApp thread; owner edits always win.
+  const fillFromChat = () => {
+    const chat = conversationForDraft(pastedChat, loadOurSenders())
+    if (!chat.conversation) {
+      toast.error('Pegue primero la conversación de WhatsApp.')
+      return
+    }
+    const items = formData.items.length ? formData.items : [{
+      _key: crypto.randomUUID(), product_id: null, product_query: '', product_open: false, product_active_index: -1,
+      product_name: '', product_description: '', quantity: 1, unit_price: 0, hours_needed: 0, rush_fee: 0, is_custom: false,
+    }]
+    orderDraft.begin({
+      ...formData,
+      items,
+      customer_name: formData.customer_name || chat.customer_name,
+      customer_phone: formData.customer_phone || chat.customer_phone || '',
+    }, { conversation: chat.conversation })
+    setPastedChat('')
   }
 
   const addItem = () => {
@@ -592,6 +615,7 @@ export default function Orders() {
     setEditingOrder(null)
     setEditPayments([])
     setPaymentForm({ amount: '', method: 'transferencia', paid_at: nicaraguaToday(), note: '' })
+    setPastedChat('')
     setClientMatches([])
     setClientSearchOpen(false)
     setShowForm(false)
@@ -1801,6 +1825,31 @@ export default function Orders() {
               <form onSubmit={handleSubmit} className='flex flex-col flex-1 overflow-hidden'>
                 <div className='admin-modal-body p-5 space-y-5'>
                   <ThreadOrderDraftNotice draft={orderDraft} />
+
+                  {!editingOrder && orderDraft.status !== 'loading' && (
+                    <details className='rounded-xl border border-gray-200 p-3'>
+                      <summary className='min-h-10 cursor-pointer text-sm font-semibold text-gray-700'>Pegar conversación de WhatsApp</summary>
+                      <p className='my-2 text-xs text-gray-500'>
+                        Copie el chat desde WhatsApp Web y péguelo aquí. La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
+                      </p>
+                      <textarea
+                        aria-label='Conversación copiada de WhatsApp'
+                        value={pastedChat}
+                        onChange={(e) => setPastedChat(e.target.value)}
+                        rows={6}
+                        className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                        placeholder='[10:01, 1/12/2026] +505 8888 8888: Buenas, quiero 3 esferas…'
+                      />
+                      <button
+                        type='button'
+                        onClick={fillFromChat}
+                        disabled={!pastedChat.trim()}
+                        className='mt-2 min-h-10 px-4 py-2 bg-[#51c879] text-white rounded-lg text-sm font-semibold hover:bg-[#45b56a] transition-colors disabled:opacity-40'
+                      >
+                        Completar con IA
+                      </button>
+                    </details>
+                  )}
 
                   {sourceQuote && !editingOrder && (
                     <div role='status' className='rounded-xl bg-blue-50 p-3 text-sm text-blue-800'>
