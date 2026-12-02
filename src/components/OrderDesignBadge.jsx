@@ -1,8 +1,8 @@
 import { designBadge, nextDesignState } from '../utils/orderDesign'
 
 /** Design approval chip with a one-tap step forward; clicks never open the order card. */
-export default function OrderDesignBadge({ order, today, onAdvance, compact = false }) {
-  const badge = designBadge(order, today)
+export default function OrderDesignBadge({ order, onAdvance, compact = false }) {
+  const badge = designBadge(order)
   if (!badge) return null
   const size = compact ? 'px-1.5 py-0.5' : 'px-2.5 py-0.5'
   return (

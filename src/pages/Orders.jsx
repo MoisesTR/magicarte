@@ -103,7 +103,6 @@ export default function Orders() {
   const [filterGift, setFilterGift] = useState('no_gifts')
   const [filterPayment, setFilterPayment] = useState('all')
   const [filterDesign, setFilterDesign] = useState('all')
-  const todayNi = nicaraguaToday()
   const [filterClientId, setFilterClientId] = useState(null)
   const [filterClientName, setFilterClientName] = useState('')
   const [selectedDay, setSelectedDay] = useState(null)
@@ -558,7 +557,7 @@ export default function Orders() {
 
       let orderId
       // Design approval lives in the follow-up columns; only design values are written or cleared.
-      Object.assign(orderData, designPayload(editingOrder, formData.design_state, nicaraguaToday()))
+      Object.assign(orderData, designPayload(editingOrder, formData.design_state))
       if (editingOrder) {
         const { error } = await updateOrder(editingOrder.id, orderData)
 
@@ -726,7 +725,7 @@ export default function Orders() {
 
   // Design steps from a card: shown immediately, reverted if the save fails.
   const updateOrderDesign = async (order, nextState) => {
-    const fields = designPayload(order, nextState, nicaraguaToday())
+    const fields = designPayload(order, nextState)
     if (!Object.keys(fields).length) return
     const previous = designSnapshot(order)
     setOrders(prev => patchOrder(prev, order.id, fields))
@@ -1145,7 +1144,7 @@ export default function Orders() {
     completed: filteredOrders.filter(o => o.status === 'completed').length,
   }
   // Counted over every loaded order so the chips stay useful whatever list filter is on.
-  const designCounts = summarizeDesigns(orders, todayNi)
+  const designCounts = summarizeDesigns(orders)
 
   // Build available months from orders for the dropdown
   const availableMonths = [...new Set([currentMonth, ...orders.map(o => {
@@ -1205,12 +1204,11 @@ export default function Orders() {
           </div>
 
           {/* Diseños pendientes: toque para filtrar, toque de nuevo para ver todo */}
-          {(designCounts.design_todo > 0 || designCounts.design_in_progress > 0 || designCounts.design_sent > 0 || filterDesign !== 'all') && (
+          {(designCounts.design_todo > 0 || designCounts.design_in_progress > 0 || filterDesign !== 'all') && (
             <div className='mt-3 flex flex-wrap items-center gap-2 text-sm'>
               {[
                 { key: 'design_todo', label: `🎨 ${designCounts.design_todo} por hacer`, on: 'bg-orange-100 text-orange-800 border-orange-300' },
                 { key: 'design_in_progress', label: `✏️ ${designCounts.design_in_progress} en progreso`, on: 'bg-violet-100 text-violet-800 border-violet-300' },
-                { key: 'design_sent', label: `📤 ${designCounts.design_sent} esperando aprobación${designCounts.overdue ? ` · ${designCounts.overdue} con más de 2 días` : ''}`, on: designCounts.overdue ? 'bg-red-100 text-red-800 border-red-300' : 'bg-sky-100 text-sky-800 border-sky-300' },
               ].map(chip => (
                 <button
                   key={chip.key}
@@ -1603,7 +1601,7 @@ export default function Orders() {
                               </div>
                               {designState(order) && (
                                 <div className='mb-2'>
-                                  <OrderDesignBadge order={order} today={todayNi} onAdvance={updateOrderDesign} compact />
+                                  <OrderDesignBadge order={order} onAdvance={updateOrderDesign} compact />
                                 </div>
                               )}
                               {selectedPieceKey && (
@@ -1673,7 +1671,7 @@ export default function Orders() {
                               </span>
                             ))}
 
-                            <OrderDesignBadge order={order} today={todayNi} onAdvance={updateOrderDesign} />
+                            <OrderDesignBadge order={order} onAdvance={updateOrderDesign} />
                             {order.is_gift && (
                               <span className='px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800'>
                                 Regalo
@@ -2110,7 +2108,6 @@ export default function Orders() {
                         <option value=''>No necesita diseño</option>
                         <option value='design_todo'>🎨 {designLabels.design_todo}</option>
                         <option value='design_in_progress'>✏️ {designLabels.design_in_progress}</option>
-                        <option value='design_sent'>📤 {designLabels.design_sent} (esperando aprobación)</option>
                         <option value='design_approved'>✅ {designLabels.design_approved}</option>
                       </select>
                     </div>

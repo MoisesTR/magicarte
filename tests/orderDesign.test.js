@@ -10,33 +10,29 @@ const today = '2026-12-04'
 const order = (follow_up_reason, follow_up_date = null, status = 'confirmed') => ({ id: 'o', status, follow_up_reason, follow_up_date })
 
 test('only design values count as a design state; older follow-up values are ignored', () => {
+  assert.deepEqual(DESIGN_STATES, ['design_todo', 'design_in_progress', 'design_approved'])
   assert.equal(designState(order('design_todo')), 'design_todo')
-  assert.equal(designState(order('design_sent', '2026-12-03')), 'design_sent')
+  assert.equal(designState(order('design_in_progress')), 'design_in_progress')
   assert.equal(designState(order('design_approved')), 'design_approved')
+  assert.equal(designState(order('design_sent', '2026-12-03')), null, 'there is no sent step')
   assert.equal(designState(order('deposit_request')), null)
   assert.equal(designState(order(null)), null)
 })
 
-test('each design state has its own label, and a design sent 2+ days ago is flagged', () => {
+test('each design state has its own label', () => {
   assert.match(designBadge(order('design_todo'), today).label, /Diseño por hacer/)
-  assert.match(designBadge(order('design_sent', '2026-12-04'), today).label, /hoy/)
-  assert.match(designBadge(order('design_sent', '2026-12-03'), today).label, /hace 1 día$/)
-  const late = designBadge(order('design_sent', '2026-12-02'), today)
-  assert.match(late.label, /hace 2 días/)
-  assert.equal(late.overdue, true)
-  assert.equal(designBadge(order('design_sent', '2026-12-03'), today).overdue, false)
+  assert.match(designBadge(order('design_in_progress'), today).label, /Diseño en progreso/)
   assert.match(designBadge(order('design_approved'), today).label, /Diseño aprobado/)
   assert.equal(designBadge(order(null), today), null)
 })
 
-test('a design being worked on has its own state between to do and sent', () => {
-  assert.equal(designState(order('design_in_progress')), 'design_in_progress')
-  assert.match(designBadge(order('design_in_progress'), today).label, /Diseño en progreso/)
+test('the quick action goes to do → in progress → approved', () => {
   assert.equal(nextDesignState('design_todo'), 'design_in_progress')
-  assert.equal(nextDesignState('design_in_progress'), 'design_sent')
+  assert.equal(nextDesignState('design_in_progress'), 'design_approved')
+  assert.equal(nextDesignState('design_approved'), null)
   assert.match(designBadge(order('design_todo'), today).nextLabel, /Empezar/)
-  assert.match(designBadge(order('design_in_progress'), today).nextLabel, /enviado/)
-  assert.deepEqual(designPayload(order('design_todo'), 'design_in_progress', today), { follow_up_reason: 'design_in_progress', follow_up_date: null })
+  assert.match(designBadge(order('design_in_progress'), today).nextLabel, /aprobado/)
+  assert.equal(designBadge(order('design_approved'), today).nextLabel, null)
 })
 
 test('the database accepts every design state', async () => {
@@ -50,36 +46,30 @@ test('the database accepts every design state', async () => {
   }
 })
 
-test('the quick action moves a design forward one step', () => {
-  assert.equal(nextDesignState('design_sent'), 'design_approved')
-  assert.equal(nextDesignState('design_approved'), null)
-  assert.match(designBadge(order('design_sent', today), today).nextLabel, /aprobado/)
-  assert.equal(designBadge(order('design_approved'), today).nextLabel, null)
-})
-
 test('saving writes only design changes and never wipes other follow-up values', () => {
   assert.deepEqual(designPayload(null, 'design_todo', today), { follow_up_reason: 'design_todo', follow_up_date: null })
-  assert.deepEqual(designPayload(order('design_todo'), 'design_sent', today), { follow_up_reason: 'design_sent', follow_up_date: today })
-  assert.deepEqual(designPayload(order('design_sent', '2026-12-01'), 'design_sent', today), {}, 'keeps the original sent date')
-  assert.deepEqual(designPayload(order('design_sent', '2026-12-01'), 'design_approved', today), { follow_up_reason: 'design_approved', follow_up_date: null })
+  assert.deepEqual(designPayload(order('design_todo'), 'design_in_progress', today), { follow_up_reason: 'design_in_progress', follow_up_date: null })
+  assert.deepEqual(designPayload(order('design_in_progress'), 'design_approved', today), { follow_up_reason: 'design_approved', follow_up_date: null })
+  assert.deepEqual(designPayload(order('design_approved'), 'design_approved', today), {})
   assert.deepEqual(designPayload(order('design_todo'), '', today), { follow_up_reason: null, follow_up_date: null })
   assert.deepEqual(designPayload(order('deposit_request', '2026-12-01'), '', today), {})
+  assert.deepEqual(designPayload(null, 'design_sent', today), {})
   assert.deepEqual(designPayload(null, '', today), {})
 })
 
-test('the counter covers open orders only and counts late designs', () => {
+test('the counter covers open orders only', () => {
   const orders = [
     order('design_todo'), order('design_todo', null, 'pending'), order('design_todo', null, 'completed'),
-    order('design_sent', '2026-12-01'), order('design_sent', '2026-12-04'), order('design_sent', '2026-11-20', 'canceled'),
-    order('design_approved'), order('deposit_request'), order('design_in_progress'), order('design_in_progress', null, 'completed'),
+    order('design_in_progress'), order('design_in_progress', null, 'canceled'),
+    order('design_approved'), order('deposit_request'),
   ]
-  assert.deepEqual(summarizeDesigns(orders, today), { design_todo: 2, design_in_progress: 1, design_sent: 2, overdue: 1 })
+  assert.deepEqual(summarizeDesigns(orders, today), { design_todo: 2, design_in_progress: 1 })
 })
 
 test('the design filter keeps only orders in that state', () => {
   assert.equal(matchesDesignFilter(order('design_todo'), 'all'), true)
   assert.equal(matchesDesignFilter(order('design_todo'), 'design_todo'), true)
-  assert.equal(matchesDesignFilter(order('design_sent', today), 'design_todo'), false)
+  assert.equal(matchesDesignFilter(order('design_in_progress'), 'design_todo'), false)
 })
 
 const catalog = [{ id: 'adorno', name: 'Adorno', price: 200 }]
@@ -110,6 +100,6 @@ test('Orders shows the design state on cards, filters by it and saves it', async
   assert.match(page, /por hacer/)
   assert.match(page, /en progreso/)
   assert.match(page, /value='design_in_progress'/)
-  assert.match(page, /esperando aprobación/)
+  assert.doesNotMatch(page, /design_sent|esperando aprobación/)
   assert.match(page, /matchesDesignFilter\(order, filterDesign\)/)
 })
