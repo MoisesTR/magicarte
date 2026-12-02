@@ -161,7 +161,7 @@ export default function ProductDesignPicker({
                   Nota
                   <input
                     className='mt-1 min-h-10 w-full min-w-0 rounded-lg border border-gray-300 px-2 text-sm'
-                    placeholder='Ej.: nombre para esta pieza'
+                    placeholder='Ej.: algún detalle o comentario'
                     value={selected.note || ''}
                     onChange={(event) =>
                       onChange(

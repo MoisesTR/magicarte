@@ -416,3 +416,15 @@ test('failed photo upload leaves local drafts intact and prevents persistence; D
   await assert.rejects(retry.options().save('product'), /DB failed/)
   assert.equal(retry.calls.filter((row) => row[0] === 'upload').length, 1)
 })
+
+test('design note invites a general comment, not a name, since not every product is personalized', async () => {
+  const h = await componentHarness('components/ProductDesignPicker.jsx')
+  const tree = h.render({
+    designs: [{ id: 'w', name: 'Wolf Chan', image_url: 'https://test.invalid/w' }],
+    selections: [{ design_id: 'w', design_name: 'Wolf Chan', quantity: 1, note: '' }],
+    units: 3,
+    onChange() {},
+  })
+  const note = nodes(tree).find((row) => row.type === 'input')
+  assert.equal(note.props.placeholder, 'Ej.: algún detalle o comentario')
+})

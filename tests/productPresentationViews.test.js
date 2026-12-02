@@ -43,7 +43,7 @@ test('design picker renders touch controls, live count, chosen notes and custom 
   )
   assert.match(html, /Elegidos 4 de 6/)
   assert.match(html, /faltan 2/)
-  assert.match(html, /Ej.: nombre para esta pieza/)
+  assert.match(html, /Ej.: algún detalle o comentario/)
   assert.match(html, /Otro diseño/)
   assert.match(html, /aria-live="polite"/)
   assert.match(html, /min-h-10/)
