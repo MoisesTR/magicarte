@@ -9,7 +9,7 @@ const catalog = [{ id: 'vitral', name: 'Decoración estilo vitral', price: 300 }
 const input = { thread: { customer_name: null, summary: '18 vitrales a C$300 c/u = C$5,400. Alma Medina, Angelo Moreno', notes: '', quoted_amount: 5400, paid_amount: 2700, delivery_method: 'envío por Cargotrans a Estelí' }, catalog }
 const draft = () => ({ customer_name: 'Alma', items: [{ product_id: 'vitral', product_name: 'Decoración estilo vitral', quantity: 18, unit_price: 300, description: 'Alma Medina; Angelo Moreno; Feliz Navidad' }], delivery_method: 'delivery', delivery_address: 'Cargotrans a Estelí', recipient_name: null, deposit_amount: 2700, notes: 'Confirmar diseños' })
 // Validated drafts always carry the optional delivery facts, empty when the chat does not state them.
-const validated = () => ({ ...draft(), estimated_delivery_date: null, delivery_fee: null })
+const validated = () => ({ ...draft(), estimated_delivery_date: null, delivery_fee: null, design_pending: false })
 const payload = (value = draft()) => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] })
 const env = { OPENAI_API_KEY: 'secret-key', SUPABASE_URL: 'https://test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-key' }
 

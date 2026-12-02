@@ -11,6 +11,8 @@ import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../utils/orderPayments'
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
+import OrderDesignBadge from '../components/OrderDesignBadge'
+import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
 import OrderProfitLine from '../components/OrderProfitLine'
 import useOrderCostQuotes from '../hooks/useOrderCostQuotes'
@@ -100,6 +102,8 @@ export default function Orders() {
   const [draggedOrderId, setDraggedOrderId] = useState(null)
   const [filterGift, setFilterGift] = useState('no_gifts')
   const [filterPayment, setFilterPayment] = useState('all')
+  const [filterDesign, setFilterDesign] = useState('all')
+  const todayNi = nicaraguaToday()
   const [filterClientId, setFilterClientId] = useState(null)
   const [filterClientName, setFilterClientName] = useState('')
   const [selectedDay, setSelectedDay] = useState(null)
@@ -302,6 +306,7 @@ export default function Orders() {
       items,
       customer_name: formData.customer_name || chat.customer_name,
       customer_phone: formData.customer_phone || chat.customer_phone || '',
+      design_state: formData.design_state || '',
     }
     // Saved contacts export only a name: link the existing client so its phone comes along and no duplicate is created.
     if (!start.client_id && chat.customer_name) {
@@ -552,6 +557,8 @@ export default function Orders() {
       }
 
       let orderId
+      // Design approval lives in the follow-up columns; only design values are written or cleared.
+      Object.assign(orderData, designPayload(editingOrder, formData.design_state, nicaraguaToday()))
       if (editingOrder) {
         const { error } = await updateOrder(editingOrder.id, orderData)
 
@@ -675,6 +682,7 @@ export default function Orders() {
       recipient_name: order.recipient_name || '',
       recipient_phone: order.recipient_phone || '',
       is_gift: order.is_gift || false,
+      design_state: designState(order) || '',
       items: order.order_items.map(item => ({
         _key: item.id || crypto.randomUUID(),
         ...orderItemOptions(item),
@@ -713,6 +721,19 @@ export default function Orders() {
       toast.success('Pedido eliminado')
       setConfirmDeleteId(null)
       fetchOrders()
+    }
+  }
+
+  // Design steps from a card: shown immediately, reverted if the save fails.
+  const updateOrderDesign = async (order, nextState) => {
+    const fields = designPayload(order, nextState, nicaraguaToday())
+    if (!Object.keys(fields).length) return
+    const previous = designSnapshot(order)
+    setOrders(prev => patchOrder(prev, order.id, fields))
+    const { error } = await updateOrder(order.id, fields)
+    if (error) {
+      setOrders(prev => patchOrder(prev, order.id, previous))
+      toast.error('Error al actualizar el diseño')
     }
   }
 
@@ -1059,6 +1080,7 @@ export default function Orders() {
     if (filterGift === 'no_gifts' && order.is_gift) return false
     if (filterGift === 'only_gifts' && !order.is_gift) return false
     if (filterPayment !== 'all' && getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).status !== filterPayment) return false
+    if (!matchesDesignFilter(order, filterDesign)) return false
     if (selectedDay && order.estimated_delivery_date !== selectedDay) return false
     if (filterClientId && order.client_id !== filterClientId) return false
     if (searchQuery) {
@@ -1122,6 +1144,8 @@ export default function Orders() {
     in_progress: filteredOrders.filter(o => o.status === 'in_progress').length,
     completed: filteredOrders.filter(o => o.status === 'completed').length,
   }
+  // Counted over every loaded order so the chips stay useful whatever list filter is on.
+  const designCounts = summarizeDesigns(orders, todayNi)
 
   // Build available months from orders for the dropdown
   const availableMonths = [...new Set([currentMonth, ...orders.map(o => {
@@ -1179,6 +1203,29 @@ export default function Orders() {
               <p className='text-2xl font-bold text-green-900'>{stats.completed}</p>
             </div>
           </div>
+
+          {/* Diseños pendientes: toque para filtrar, toque de nuevo para ver todo */}
+          {(designCounts.design_todo > 0 || designCounts.design_sent > 0 || filterDesign !== 'all') && (
+            <div className='mt-3 flex flex-wrap items-center gap-2 text-sm'>
+              {[
+                { key: 'design_todo', label: `🎨 ${designCounts.design_todo} por hacer`, on: 'bg-orange-100 text-orange-800 border-orange-300' },
+                { key: 'design_sent', label: `📤 ${designCounts.design_sent} esperando aprobación${designCounts.overdue ? ` · ${designCounts.overdue} con más de 2 días` : ''}`, on: designCounts.overdue ? 'bg-red-100 text-red-800 border-red-300' : 'bg-sky-100 text-sky-800 border-sky-300' },
+              ].map(chip => (
+                <button
+                  key={chip.key}
+                  type='button'
+                  onClick={() => setFilterDesign(filterDesign === chip.key ? 'all' : chip.key)}
+                  aria-pressed={filterDesign === chip.key}
+                  className={`min-h-10 rounded-xl border px-3 py-1.5 font-semibold transition-colors ${filterDesign === chip.key ? chip.on : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+              {filterDesign !== 'all' && (
+                <button type='button' onClick={() => setFilterDesign('all')} className='min-h-10 px-2 text-xs font-semibold text-gray-500 underline'>Ver todos</button>
+              )}
+            </div>
+          )}
         </div>
 
         {!showForm ? (
@@ -1553,6 +1600,11 @@ export default function Orders() {
                                 <span className='mx-1'>·</span>
                                 <span className='font-medium text-gray-600'>{moneyNIO(parseFloat(order.total_amount))}</span>
                               </div>
+                              {designState(order) && (
+                                <div className='mb-2'>
+                                  <OrderDesignBadge order={order} today={todayNi} onAdvance={updateOrderDesign} compact />
+                                </div>
+                              )}
                               {selectedPieceKey && (
                                 <p className='-mt-1 mb-2 text-xs text-gray-500'>{`${piecesInOrderForKey(order, selectedPieceKey)} piezas de este producto`}</p>
                               )}
@@ -1620,6 +1672,7 @@ export default function Orders() {
                               </span>
                             ))}
 
+                            <OrderDesignBadge order={order} today={todayNi} onAdvance={updateOrderDesign} />
                             {order.is_gift && (
                               <span className='px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800'>
                                 Regalo
@@ -2042,6 +2095,22 @@ export default function Orders() {
                       {formData.status === 'backlog' && (
                         <p className='text-xs text-gray-400 mt-1.5'>Los productos son opcionales.</p>
                       )}
+                    </div>
+
+                    {/* Diseño para aprobar */}
+                    <div>
+                      <label htmlFor='order-design-state' className='block text-xs font-medium text-gray-600 mb-2'>Diseño</label>
+                      <select
+                        id='order-design-state'
+                        value={formData.design_state || ''}
+                        onChange={(e) => setFormData({ ...formData, design_state: e.target.value })}
+                        className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                      >
+                        <option value=''>No necesita diseño</option>
+                        <option value='design_todo'>🎨 {designLabels.design_todo}</option>
+                        <option value='design_sent'>📤 {designLabels.design_sent} (esperando aprobación)</option>
+                        <option value='design_approved'>✅ {designLabels.design_approved}</option>
+                      </select>
                     </div>
 
                     {/* Prioridad pills */}

@@ -66,6 +66,9 @@ export function mergeDraftSession(state, draft, catalog) {
   if ('delivery_fee' in form && !state.edited.includes('delivery_fee') && !Number(form.delivery_fee) && valid.delivery_fee > 0) {
     form.delivery_fee = valid.delivery_fee
   }
+  if ('design_state' in form && !state.edited.includes('design_state') && !form.design_state && valid.design_pending) {
+    form.design_state = 'design_todo'
+  }
   if (!state.edited.includes('notes')) {
     const originalDeposit = state.original.notes.match(/Anticipo recibido por WhatsApp: C\$[^\n]+\(verificar comprobante\)/)?.[0]
     const deposit = originalDeposit || (valid.deposit_amount > 0 ? `Anticipo recibido por WhatsApp: C$${valid.deposit_amount} (verificar comprobante)` : '')
