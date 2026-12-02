@@ -8,6 +8,8 @@ import { threadOrderPrefill } from '../src/utils/whatsappFeed.js'
 const catalog = [{ id: 'vitral', name: 'Decoración estilo vitral', price: 300 }]
 const input = { thread: { customer_name: null, summary: '18 vitrales a C$300 c/u = C$5,400. Alma Medina, Angelo Moreno', notes: '', quoted_amount: 5400, paid_amount: 2700, delivery_method: 'envío por Cargotrans a Estelí' }, catalog }
 const draft = () => ({ customer_name: 'Alma', items: [{ product_id: 'vitral', product_name: 'Decoración estilo vitral', quantity: 18, unit_price: 300, description: 'Alma Medina; Angelo Moreno; Feliz Navidad' }], delivery_method: 'delivery', delivery_address: 'Cargotrans a Estelí', recipient_name: null, deposit_amount: 2700, notes: 'Confirmar diseños' })
+// Validated drafts always carry the optional delivery facts, empty when the chat does not state them.
+const validated = () => ({ ...draft(), estimated_delivery_date: null, delivery_fee: null })
 const payload = (value = draft()) => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] })
 const env = { OPENAI_API_KEY: 'secret-key', SUPABASE_URL: 'https://test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-key' }
 
@@ -41,7 +43,7 @@ test('draft input enforces bounded text, finite amounts and catalog maximum 200'
 })
 
 test('draft validation keeps catalog identity only when known, and retains per-line personalization', () => {
-  assert.deepEqual(parseOrderDraftResponse(payload(), catalog), draft())
+  assert.deepEqual(parseOrderDraftResponse(payload(), catalog), validated())
   assert.equal(validateOrderDraft({ ...draft(), items: [{ ...draft().items[0], product_id: 'foreign' }] }, catalog).items[0].product_id, null)
   assert.equal(validateOrderDraft({ ...draft(), customer_name: null, deposit_amount: null }, catalog).customer_name, null)
 })
@@ -80,7 +82,7 @@ test('draft endpoint mirrors bearer authentication, Responses request, env/defau
   const res = await h.run()
   assert.equal(maxDuration, 60)
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.body, draft())
+  assert.deepEqual(res.body, validated())
   assert.deepEqual(h.calls.slice(0, 2), [['client', env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY], ['auth', 'owner-token']])
   assert.equal(h.calls[2][1], 'https://api.openai.com/v1/responses')
   assert.equal(h.calls[2][2].headers.Authorization, 'Bearer secret-key')
@@ -117,7 +119,7 @@ const adapters = { getSession: async () => ({ data: { session: { access_token: '
 test('draft client sends only scoped safe input and session bearer; validates successful responses', async () => {
   const calls = []
   const result = await requestOrderDraft(input.thread, [{ ...catalog[0], stock: 2 }], { ...adapters, fetchImpl: async (...args) => { calls.push(args); return { ok: true, json: async () => draft() } } })
-  assert.deepEqual(result, draft())
+  assert.deepEqual(result, validated())
   assert.equal(calls[0][0], '/api/draft-order-from-thread')
   assert.equal(calls[0][1].headers.Authorization, 'Bearer owner-token')
   assert.deepEqual(JSON.parse(calls[0][1].body), validateOrderDraftInput(input))

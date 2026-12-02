@@ -59,6 +59,13 @@ export function mergeDraftSession(state, draft, catalog) {
       is_custom: !item.product_id,
     }))
   }
+  // Delivery facts only fill empty fields of forms that have them (Magic Arte orders).
+  if ('estimated_delivery_date' in form && !state.edited.includes('estimated_delivery_date') && !form.estimated_delivery_date && valid.estimated_delivery_date) {
+    form.estimated_delivery_date = valid.estimated_delivery_date
+  }
+  if ('delivery_fee' in form && !state.edited.includes('delivery_fee') && !Number(form.delivery_fee) && valid.delivery_fee > 0) {
+    form.delivery_fee = valid.delivery_fee
+  }
   if (!state.edited.includes('notes')) {
     const originalDeposit = state.original.notes.match(/Anticipo recibido por WhatsApp: C\$[^\n]+\(verificar comprobante\)/)?.[0]
     const deposit = originalDeposit || (valid.deposit_amount > 0 ? `Anticipo recibido por WhatsApp: C$${valid.deposit_amount} (verificar comprobante)` : '')

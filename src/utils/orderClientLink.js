@@ -39,3 +39,21 @@ export async function resolveOrderClient({ formData, findClientByPhone, findClie
     return null
   }
 }
+
+/** Link a client found by the chat name; only empty phone/address fields take the client's values. */
+export function applyClientMatch(form, client) {
+  return {
+    ...form,
+    client_id: client.id,
+    customer_name: client.name,
+    customer_phone: form.customer_phone || client.phone || '',
+    delivery_address: form.delivery_address || client.delivery_address || '',
+  }
+}
+
+/** Phone to store on a client that has none yet; never replaces an existing number. */
+export function phoneToLearn(client, typedPhone) {
+  if (!client || normalizeClientPhone(client.phone)) return null
+  const phone = normalizeClientPhone(typedPhone)
+  return phone.length >= 8 ? phone : null
+}

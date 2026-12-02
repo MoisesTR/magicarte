@@ -1,7 +1,7 @@
 import { normalizePhone } from '../utils/phone'
 import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, moneyNIO } from '../utils/finance'
 import { replaceOrderItems } from '../utils/orderItemsSave'
-import { resolveOrderClient } from '../utils/orderClientLink'
+import { resolveOrderClient, applyClientMatch, phoneToLearn } from '../utils/orderClientLink'
 import useThreadOrderDraft from '../hooks/useThreadOrderDraft'
 import ThreadOrderDraftNotice from '../components/ThreadOrderDraftNotice'
 import useThreadOrderImport from '../hooks/useThreadOrderImport'
@@ -36,6 +36,7 @@ import {
   fetchClientById,
   findClientByNormalizedPhone, findClientByExactName,
   createClientReturning,
+  updateClient,
 } from '../data/clients'
 import { addPayment as addPaymentRow, deletePayment as deletePaymentRow } from '../data/payments'
 import toast from 'react-hot-toast'
@@ -285,7 +286,7 @@ export default function Orders() {
   }
 
   // The pasted chat goes through the same AI draft as a WhatsApp thread; owner edits always win.
-  const fillFromChat = () => {
+  const fillFromChat = async () => {
     const chat = conversationForDraft(pastedChat, loadOurSenders())
     if (!chat.conversation) {
       toast.error('Pegue primero la conversación de WhatsApp.')
@@ -295,12 +296,18 @@ export default function Orders() {
       _key: crypto.randomUUID(), product_id: null, product_query: '', product_open: false, product_active_index: -1,
       product_name: '', product_description: '', quantity: 1, unit_price: 0, hours_needed: 0, rush_fee: 0, is_custom: false,
     }]
-    orderDraft.begin({
+    let start = {
       ...formData,
       items,
       customer_name: formData.customer_name || chat.customer_name,
       customer_phone: formData.customer_phone || chat.customer_phone || '',
-    }, { conversation: chat.conversation })
+    }
+    // Saved contacts export only a name: link the existing client so its phone comes along and no duplicate is created.
+    if (!start.client_id && chat.customer_name) {
+      const { data: client } = await findClientByExactName(chat.customer_name, currentBusinessId)
+      if (client) start = applyClientMatch(start, client)
+    }
+    orderDraft.begin(start, { conversation: chat.conversation })
     setPastedChat('')
   }
 
@@ -603,6 +610,16 @@ export default function Orders() {
         if (paymentError) {
           paymentFailed = true
           console.error('Error recording initial payment:', paymentError)
+        }
+      }
+
+      // A client without a phone learns the one typed on its order; an existing number is never replaced.
+      if (clientId && formData.customer_phone) {
+        const { data: client } = await fetchClientById(clientId)
+        const learned = phoneToLearn(client, formData.customer_phone)
+        if (learned) {
+          const { error: phoneError } = await updateClient(clientId, { phone: learned })
+          if (phoneError) console.error('Error saving client phone:', phoneError)
         }
       }
 
