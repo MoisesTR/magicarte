@@ -13,15 +13,10 @@ import {
   TZ,
   deliveryShareOfPayments,
   moneyNIO as money,
+  nicaraguaMonth,
   summarisePayments as summarise,
   summarizeMonthOrders,
 } from '../utils/finance'
-
-function nicaraguaMonth(dateStr) {
-  // Returns 'YYYY-MM' for a date string or ISO timestamp, in Nicaragua time.
-  const d = new Date(dateStr)
-  return d.toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7)
-}
 
 function CombinedFinances({ loading, earnings, settlements }) {
   const totals = earnings.reduce(

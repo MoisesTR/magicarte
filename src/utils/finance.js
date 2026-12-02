@@ -10,6 +10,13 @@ export function nicaraguaToday(now = new Date()) {
   return new Date(now).toLocaleDateString('en-CA', { timeZone: TZ })
 }
 
+/** 'YYYY-MM' of a calendar date or timestamp. Plain dates are already local days, so they are never shifted. */
+export function nicaraguaMonth(value) {
+  const text = String(value || '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.slice(0, 7)
+  return nicaraguaToday(text).slice(0, 7)
+}
+
 /** Date-only arithmetic, independent of the browser's timezone. */
 export function addDays(date, days) {
   return new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000)
