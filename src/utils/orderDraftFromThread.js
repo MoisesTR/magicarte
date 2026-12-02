@@ -1,4 +1,9 @@
 import { threadOrderPrefill, parseWhatsAppChat, oursIncludes } from './whatsappFeed.js'
+import { parseChatExport, stripInlineData } from './chatExport.js'
+import { normalizePhone, toWhatsAppPhone } from './phone.js'
+
+// Exporters label the account owner instead of using a name.
+const EXPORT_SELF_NAMES = ['Tú', 'Tu', 'You']
 export { hasOrderLines } from './whatsappFeed.js'
 import { validateOrderDraftInput, validateOrderDraft, MAX_CONVERSATION_LENGTH } from '../../api/_lib/orderDraftFromThread.js'
 
@@ -126,13 +131,18 @@ export function threadOrderDeliveryFields(form) {
  * most recent part kept when the chat is too long (that is where the order is agreed).
  */
 export function conversationForDraft(pasted, ourSenders = []) {
-  const parsed = parseWhatsAppChat(pasted, ourSenders)
-  const text = parsed.messages.length
-    ? parsed.messages.map(m => `${oursIncludes(m.sender, ourSenders) ? 'Negocio' : 'Cliente'}: ${m.text.trim()}`).join('\n')
-    : String(pasted || '').trim()
+  const ours = [...ourSenders, ...EXPORT_SELF_NAMES]
+  const web = parseWhatsAppChat(pasted, ours)
+  const messages = web.messages.length ? web.messages : parseChatExport(pasted)
+  const customer = messages.find(m => !oursIncludes(m.sender, ours))?.sender || ''
+  const digits = normalizePhone(customer)
+  const exportPhone = /^[+\d\s()-]+$/.test(customer) && digits.length >= 8 ? toWhatsAppPhone(digits) : null
+  const text = messages.length
+    ? messages.map(m => `${oursIncludes(m.sender, ours) ? 'Negocio' : 'Cliente'}: ${stripInlineData(m.text)}`).join('\n')
+    : stripInlineData(pasted)
   return {
     conversation: text.slice(-MAX_CONVERSATION_LENGTH),
-    customer_phone: parsed.customer_phone,
-    customer_name: parsed.customer_name || '',
+    customer_phone: web.messages.length ? web.customer_phone : exportPhone,
+    customer_name: web.messages.length ? web.customer_name || '' : exportPhone ? '' : customer,
   }
 }

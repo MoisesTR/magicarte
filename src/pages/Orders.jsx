@@ -40,6 +40,7 @@ import {
 import { addPayment as addPaymentRow, deletePayment as deletePaymentRow } from '../data/payments'
 import toast from 'react-hot-toast'
 import { conversationForDraft } from '../utils/orderDraftFromThread'
+import { readChatTextFromZip, depositFromNotes } from '../utils/chatExport'
 import { loadOurSenders } from '../utils/whatsappFeed'
 import { fetchCalcQuote, fetchOrderForQuote, fetchProductForQuote } from '../data/calcQuotes'
 import { newOrderForm, orderFormFromQuote, calculatorDataFromQuote } from '../utils/quoteForms'
@@ -302,6 +303,19 @@ export default function Orders() {
     }, { conversation: chat.conversation })
     setPastedChat('')
   }
+
+  const loadChatFile = async (file) => {
+    if (!file) return
+    try {
+      const text = /\.zip$/i.test(file.name) ? await readChatTextFromZip(await file.arrayBuffer()) : await file.text()
+      setPastedChat(text)
+      toast.success('Chat cargado. Toque «Completar con IA».')
+    } catch (error) {
+      toast.error(error.message || 'No se pudo leer el archivo del chat.')
+    }
+  }
+
+  const chatDeposit = depositFromNotes(formData.notes)
 
   const addItem = () => {
     setFormData({
@@ -1830,8 +1844,17 @@ export default function Orders() {
                     <details className='rounded-xl border border-gray-200 p-3'>
                       <summary className='min-h-10 cursor-pointer text-sm font-semibold text-gray-700'>Pegar conversación de WhatsApp</summary>
                       <p className='my-2 text-xs text-gray-500'>
-                        Copie el chat desde WhatsApp Web y péguelo aquí. La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
+                        Suba el chat exportado (.zip o .txt) o péguelo aquí. La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
                       </p>
+                      <label className='mb-2 block text-xs font-medium text-gray-600'>
+                        Chat exportado (.zip o .txt)
+                        <input
+                          type='file'
+                          accept='.zip,.txt'
+                          onChange={(e) => { loadChatFile(e.target.files?.[0]); e.target.value = '' }}
+                          className='mt-1 block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-semibold'
+                        />
+                      </label>
                       <textarea
                         aria-label='Conversación copiada de WhatsApp'
                         value={pastedChat}
@@ -2128,6 +2151,15 @@ export default function Orders() {
                                 )}
                               </div>
 
+                              {!editingOrder && chatDeposit > 0 && summary.balance > 0.009 && (
+                                <button
+                                  type='button'
+                                  onClick={() => setPaymentForm({ ...paymentForm, amount: String(Math.min(chatDeposit, summary.balance)), note: paymentForm.note || 'anticipo' })}
+                                  className='mb-3 min-h-10 rounded-lg border border-[#51c879] px-3 py-2 text-xs font-semibold text-[#2f9e5b] hover:bg-[#51c879] hover:text-white transition-colors'
+                                >
+                                  Usar anticipo del chat: {moneyNIO(chatDeposit)} (verifique la transferencia)
+                                </button>
+                              )}
                               {summary.balance > 0.009 ? (
                               <div className='flex flex-wrap items-end gap-2'>
                                 <div className='flex-1 min-w-[100px]'>

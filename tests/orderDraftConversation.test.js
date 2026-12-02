@@ -54,7 +54,7 @@ test('text that is not a WhatsApp transcript is sent as written', () => {
 })
 
 test('a very long chat keeps its most recent part, where the order is agreed', () => {
-  const long = `${'a'.repeat(20000)}FINAL`
+  const long = `${'hola '.repeat(4000)}FINAL`
   const result = conversationForDraft(long, [])
   assert.equal(result.conversation.length, MAX_CONVERSATION_LENGTH)
   assert.ok(result.conversation.endsWith('FINAL'))
