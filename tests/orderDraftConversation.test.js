@@ -73,3 +73,12 @@ test('the AI turns an agreed set price into a per-piece price instead of leaving
   assert.match(instructions, /Negocio ofrece un precio y el Cliente lo acepta/)
   assert.match(instructions, /divida el precio del paquete entre el total de piezas/)
 })
+
+test('a customer name already taken from the chat file is kept over the AI version', async () => {
+  const { createDraftSession, mergeDraftSession } = await import('../src/utils/orderDraftFromThread.js')
+  const item = { _key: 'k', product_id: null, product_query: '', product_name: '', product_description: '', quantity: 1, unit_price: 0, is_custom: false }
+  const form = name => ({ customer_name: name, delivery_method: 'pickup', delivery_address: '', recipient_name: '', notes: '', items: [item] })
+  const draft = { customer_name: 'Martha', items: [{ product_id: null, product_name: 'Adorno', quantity: 2, unit_price: 200, description: '' }], delivery_method: 'pickup', delivery_address: null, recipient_name: null, deposit_amount: null, notes: null }
+  assert.equal(mergeDraftSession(createDraftSession(form('Martha Sanchez')), draft, []).form.customer_name, 'Martha Sanchez')
+  assert.equal(mergeDraftSession(createDraftSession(form('')), draft, []).form.customer_name, 'Martha')
+})

@@ -36,7 +36,10 @@ export function editDraftSession(state, next) {
 export function mergeDraftSession(state, draft, catalog) {
   const valid = validateOrderDraft(draft, catalog)
   const form = clone(state.form)
+  // A customer name that came with the chat (WhatsApp contact or export) is more complete than the AI's reading.
+  const keepName = Boolean(state.original.customer_name?.trim())
   for (const field of ['customer_name', 'delivery_method', 'delivery_address', 'recipient_name']) {
+    if (field === 'customer_name' && keepName) continue
     if (!state.edited.includes(field) && valid[field] !== null) form[field] = valid[field]
   }
   // A changed line owns the entire list: AI splits cannot be safely aligned by index.
