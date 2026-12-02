@@ -96,6 +96,7 @@ export default function Orders() {
   const [filterDelivery, setFilterDelivery] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [pastedChat, setPastedChat] = useState('')
+  const [chatFileName, setChatFileName] = useState('')
   const [draggedOrderId, setDraggedOrderId] = useState(null)
   const [filterGift, setFilterGift] = useState('no_gifts')
   const [filterPayment, setFilterPayment] = useState('all')
@@ -286,8 +287,8 @@ export default function Orders() {
   }
 
   // The pasted chat goes through the same AI draft as a WhatsApp thread; owner edits always win.
-  const fillFromChat = async () => {
-    const chat = conversationForDraft(pastedChat, loadOurSenders())
+  const fillFromChat = async (text = pastedChat) => {
+    const chat = conversationForDraft(text, loadOurSenders())
     if (!chat.conversation) {
       toast.error('Pegue primero la conversación de WhatsApp.')
       return
@@ -315,8 +316,9 @@ export default function Orders() {
     if (!file) return
     try {
       const text = /\.zip$/i.test(file.name) ? await readChatTextFromZip(await file.arrayBuffer()) : await file.text()
-      setPastedChat(text)
-      toast.success('Chat cargado. Toque «Completar con IA».')
+      setChatFileName(file.name)
+      // Uploading the export is the intent to fill the order, so the AI starts right away.
+      await fillFromChat(text)
     } catch (error) {
       toast.error(error.message || 'No se pudo leer el archivo del chat.')
     }
@@ -647,6 +649,7 @@ export default function Orders() {
     setEditPayments([])
     setPaymentForm({ amount: '', method: 'transferencia', paid_at: nicaraguaToday(), note: '' })
     setPastedChat('')
+    setChatFileName('')
     setClientMatches([])
     setClientSearchOpen(false)
     setShowForm(false)
@@ -1871,6 +1874,7 @@ export default function Orders() {
                           onChange={(e) => { loadChatFile(e.target.files?.[0]); e.target.value = '' }}
                           className='mt-1 block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-semibold'
                         />
+                        {chatFileName && <span className='mt-1 block text-xs font-semibold text-[#2f9e5b]'>Cargado: {chatFileName}</span>}
                       </label>
                       <textarea
                         aria-label='Conversación copiada de WhatsApp'
@@ -1882,7 +1886,7 @@ export default function Orders() {
                       />
                       <button
                         type='button'
-                        onClick={fillFromChat}
+                        onClick={() => fillFromChat()}
                         disabled={!pastedChat.trim()}
                         className='mt-2 min-h-10 px-4 py-2 bg-[#51c879] text-white rounded-lg text-sm font-semibold hover:bg-[#45b56a] transition-colors disabled:opacity-40'
                       >

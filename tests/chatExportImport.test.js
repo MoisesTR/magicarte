@@ -94,3 +94,11 @@ test('New order accepts the exported zip or txt and offers the chat deposit in P
   assert.match(page, /readChatTextFromZip\(/)
   assert.match(page, /Usar anticipo del chat/)
 })
+
+test('uploading the chat file fills the order right away and names the loaded file', async () => {
+  const page = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
+  const loader = page.slice(page.indexOf('const loadChatFile'), page.indexOf('const chatDeposit'))
+  assert.match(loader, /await fillFromChat\(text\)/)
+  assert.match(page, /Cargado: \{chatFileName\}/)
+  assert.doesNotMatch(page, /Toque «Completar con IA»/)
+})
