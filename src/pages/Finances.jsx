@@ -8,6 +8,7 @@ import { fetchPaymentsForBusiness } from '../data/payments'
 import { fetchFinanceOrders } from '../data/orders'
 import { fetchBusinessEarnings, fetchPartnerSettlements } from '../data/businesses'
 import MachineGoals from '../components/MachineGoals'
+import InfoTip from '../components/InfoTip'
 import {
   COMMISSION_RATE,
   TZ,
@@ -306,9 +307,12 @@ export default function Finances() {
             {/* ── Mes: dinero que entró (caja) y ventas (pedidos con fecha en el mes) ── */}
             <div className='grid grid-cols-1 md:grid-cols-2 gap-5'>
               <div className='bg-white rounded-2xl shadow-soft p-5'>
-                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>💰 Dinero que entró en {monthLabel(selectedMonth)}</p>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>
+                  💰 Dinero que entró en {monthLabel(selectedMonth)}
+                  <InfoTip label='Dinero que entró' text='Todo lo que le pagaron en este mes, sin importar cuándo se hizo el pedido. Incluye saldos de pedidos de meses anteriores.' />
+                </p>
                 <p className='text-3xl font-bold text-emerald-700 mt-2'>{money(monthSummary.paid)}</p>
-                <p className='text-[11px] text-gray-400 mt-0.5'>Pagos recibidos este mes, de cualquier pedido</p>
+                <p className='text-xs text-gray-500 mt-0.5'>¿Cuánto dinero entró este mes?</p>
                 {monthCash.length > 0 && (
                   <div className='mt-4 space-y-1.5 text-sm'>
                     {monthCash.map(row => (
@@ -334,10 +338,13 @@ export default function Finances() {
               </div>
 
               <div className='bg-white rounded-2xl shadow-soft p-5'>
-                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>🛍️ Ventas de {monthLabel(selectedMonth)}</p>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>
+                  🛍️ Ventas de {monthLabel(selectedMonth)}
+                  <InfoTip label='Ventas' text='El total de los pedidos con fecha en este mes, estén pagados o no. «Falta cobrar» es lo que esos clientes todavía deben.' />
+                </p>
                 <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.totalCharged)}</p>
-                <p className='text-[11px] text-gray-400 mt-0.5'>
-                  {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''} con fecha en este mes
+                <p className='text-xs text-gray-500 mt-0.5'>
+                  ¿Cuánto vendió este mes? · {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''}
                 </p>
                 <div className='mt-4 space-y-1.5 text-sm'>
                   <div className='flex justify-between gap-3'>
@@ -354,7 +361,7 @@ export default function Finances() {
 
             <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 ${totalPending > 0 ? 'bg-red-50' : 'bg-emerald-50'}`}>
               <div className='min-w-0'>
-                <p className={`text-sm font-semibold ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Te deben en total (todos los meses)</p>
+                <p className={`text-sm font-semibold ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>Te deben en total (todos los meses)<InfoTip label='Te deben en total' text='¿Quién le debe? Es el saldo pendiente de todos los pedidos abiertos, de cualquier mes. Se cobra al entregar.' /></p>
                 <p className='text-xs text-gray-500 mt-0.5 break-words'>
                   {pendingOrders.length === 0
                     ? 'Nadie le debe. ¡Todo cobrado!'
@@ -363,6 +370,36 @@ export default function Finances() {
               </div>
               <p className={`text-xl font-bold tabular-nums ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{money(totalPending)}</p>
             </div>
+
+            {/* ── Cuentas por cobrar ── */}
+            {pendingOrders.length > 0 && (
+              <div className='bg-white rounded-2xl shadow-soft p-5'>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4'>Cuentas por cobrar</p>
+                <div className='space-y-2'>
+                  {pendingOrders.map(o => {
+                    const daysOpen = Math.floor((new Date() - new Date(o.order_date + 'T00:00:00')) / 86400000)
+                    return (
+                      <div key={o.id} className='flex items-center justify-between gap-3 py-2 border-b border-gray-50 last:border-0'>
+                        <div className='flex-1 min-w-0'>
+                          <p className='text-sm font-semibold text-gray-800 truncate'>{o.customer_name}</p>
+                          <p className='text-xs text-gray-400'>Pedido #{o.order_number} · {daysOpen}d abierto</p>
+                        </div>
+                        <div className='text-right flex-shrink-0'>
+                          <p className='text-sm font-bold text-red-600'>{money(o.balance)}</p>
+                          <p className='text-xs text-gray-400'>de {money(getOrderChargeTotal(o))}</p>
+                        </div>
+                        <button
+                          onClick={() => navigate(`/admin/${currentBusiness.slug}/orders`, o.client_id ? { state: { clientId: o.client_id, clientName: o.customer_name } } : { state: { search: o.customer_name } })}
+                          className='text-xs text-gray-400 hover:text-[#51c879] px-2 py-1 rounded-lg hover:bg-gray-50 transition-colors flex-shrink-0'
+                        >
+                          Ver →
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             <MachineGoals businessId={currentBusinessId} />
 
@@ -390,7 +427,7 @@ export default function Finances() {
 
               {/* Tendencia */}
               <div className='bg-white rounded-2xl shadow-soft p-5'>
-                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4'>Tendencia (6 meses)</p>
+                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4'>Dinero que entró por mes</p>
                 <div className='space-y-2'>
                   {trendData.map(({ ym, net, commission }) => (
                     <div key={ym}>
@@ -502,36 +539,6 @@ export default function Finances() {
                 </div>
               )}
             </div>
-
-            {/* ── Cuentas por cobrar ── */}
-            {pendingOrders.length > 0 && (
-              <div className='bg-white rounded-2xl shadow-soft p-5'>
-                <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4'>Cuentas por cobrar</p>
-                <div className='space-y-2'>
-                  {pendingOrders.map(o => {
-                    const daysOpen = Math.floor((new Date() - new Date(o.order_date + 'T00:00:00')) / 86400000)
-                    return (
-                      <div key={o.id} className='flex items-center justify-between gap-3 py-2 border-b border-gray-50 last:border-0'>
-                        <div className='flex-1 min-w-0'>
-                          <p className='text-sm font-semibold text-gray-800 truncate'>{o.customer_name}</p>
-                          <p className='text-xs text-gray-400'>Pedido #{o.order_number} · {daysOpen}d abierto</p>
-                        </div>
-                        <div className='text-right flex-shrink-0'>
-                          <p className='text-sm font-bold text-red-600'>{money(o.balance)}</p>
-                          <p className='text-xs text-gray-400'>de {money(getOrderChargeTotal(o))}</p>
-                        </div>
-                        <button
-                          onClick={() => navigate(`/admin/${currentBusiness.slug}/orders`, o.client_id ? { state: { clientId: o.client_id, clientName: o.customer_name } } : { state: { search: o.customer_name } })}
-                          className='text-xs text-gray-400 hover:text-[#51c879] px-2 py-1 rounded-lg hover:bg-gray-50 transition-colors flex-shrink-0'
-                        >
-                          Ver →
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
 
             {/* ── Historial de pagos ── */}
             <div className='bg-white rounded-2xl shadow-soft p-5'>
