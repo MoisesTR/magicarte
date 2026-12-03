@@ -12,7 +12,7 @@ import InfoTip from '../components/InfoTip'
 import {
   COMMISSION_RATE,
   TZ,
-  cashBySaleMonth,
+  cashBySaleMonth, earlierOrdersCash,
   moneyNIO as money,
   nicaraguaMonth,
   summarisePayments as summarise,
@@ -216,7 +216,7 @@ export default function Finances() {
   const monthPayments = payments.filter(p => nicaraguaMonth(p.paid_at) === selectedMonth)
   const monthSummary = summarise(monthPayments)
   const monthOrders = summarizeMonthOrders(orders, selectedMonth)
-  const monthCash = cashBySaleMonth(payments, selectedMonth)
+  const earlierCash = earlierOrdersCash(cashBySaleMonth(payments, selectedMonth), selectedMonth)
 
   // Gifts are not collected; status eligibility and debt math share one contract.
   const receivableOrders = orders.filter(o => !o.is_gift && isBillableOrder(o))
@@ -313,15 +313,10 @@ export default function Finances() {
                 </p>
                 <p className='text-3xl font-bold text-emerald-700 mt-2'>{money(monthSummary.paid)}</p>
                 <p className='text-xs text-gray-500 mt-0.5'>¿Cuánto dinero entró este mes?</p>
-                {monthCash.length > 0 && (
-                  <div className='mt-4 space-y-1.5 text-sm'>
-                    {monthCash.map(row => (
-                      <div key={row.month ?? 'sin-fecha'} className='flex justify-between gap-3'>
-                        <span className='text-gray-500'>{row.month ? `De ventas de ${monthLabel(row.month)}` : 'De pedidos sin fecha'}</span>
-                        <span className='font-semibold text-gray-800 tabular-nums'>{money(row.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
+                {earlierCash && (
+                  <p className='mt-3 text-sm text-gray-600'>
+                    Incluye <span className='font-semibold text-gray-800 tabular-nums'>{money(earlierCash.amount)}</span> de saldos de pedidos de {earlierCash.months.length === 1 && earlierCash.months[0] ? monthLabel(earlierCash.months[0]) : 'meses anteriores'}
+                  </p>
                 )}
                 {monthSummary.commission > 0 && (
                   <div className='mt-3 border-t border-gray-100 pt-3 space-y-1 text-sm'>

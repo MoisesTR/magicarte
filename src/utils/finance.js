@@ -125,3 +125,11 @@ export function cashBySaleMonth(payments = [], month) {
     .sort(([a], [b]) => (a === null) - (b === null) || String(b).localeCompare(String(a)))
     .map(([saleMonth, amount]) => ({ month: saleMonth, amount: amount / 100 }))
 }
+
+/** Money received this month that belongs to orders from other months, or null when there is none. */
+export function earlierOrdersCash(rows = [], month) {
+  const earlier = rows.filter(row => row.month !== month)
+  if (!earlier.length) return null
+  const amount = earlier.reduce((sum, row) => sum + cents(row.amount), 0) / 100
+  return { amount, months: earlier.map(row => row.month) }
+}

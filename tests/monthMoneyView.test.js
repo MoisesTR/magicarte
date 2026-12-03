@@ -44,3 +44,20 @@ test('the month summary does not break out delivery', async () => {
   const page = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(page, /de delivery/)
 })
+
+test('money from older orders is summed into one note; same-month money is not repeated', async () => {
+  const { earlierOrdersCash } = await import('../src/utils/finance.js')
+  const rows = [{ month: '2026-12', amount: 3735 }, { month: '2026-11', amount: 3080 }]
+  assert.deepEqual(earlierOrdersCash(rows, '2026-12'), { amount: 3080, months: ['2026-11'] })
+  assert.deepEqual(earlierOrdersCash([...rows, { month: '2026-10', amount: 100 }, { month: null, amount: 50 }], '2026-12'), { amount: 3230, months: ['2026-11', '2026-10', null] })
+  assert.equal(earlierOrdersCash([{ month: '2026-12', amount: 360 }], '2026-12'), null)
+  assert.equal(earlierOrdersCash([], '2026-12'), null)
+})
+
+test('the cash card shows one line about older orders instead of repeating what sales already shows', async () => {
+  const page = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /De ventas de \$\{/)
+  assert.match(page, /earlierOrdersCash\(/)
+  assert.match(page, /Incluye /)
+  assert.match(page, /saldos de pedidos de/)
+})
