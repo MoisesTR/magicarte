@@ -9,12 +9,13 @@ import { fetchFinanceOrders } from '../data/orders'
 import { fetchBusinessEarnings, fetchPartnerSettlements } from '../data/businesses'
 import MachineGoals from '../components/MachineGoals'
 import InfoTip from '../components/InfoTip'
+import DailySalesChart from '../components/DailySalesChart'
 import {
   COMMISSION_RATE,
   TZ,
-  cashBySaleMonth, earlierOrdersCash,
+  cashBySaleMonth, dailySales, earlierOrdersCash,
   moneyNIO as money,
-  nicaraguaMonth,
+  nicaraguaMonth, nicaraguaToday, salesPeak,
   summarisePayments as summarise,
   summarizeMonthOrders,
 } from '../utils/finance'
@@ -217,6 +218,7 @@ export default function Finances() {
   const monthSummary = summarise(monthPayments)
   const monthOrders = summarizeMonthOrders(orders, selectedMonth)
   const earlierCash = earlierOrdersCash(cashBySaleMonth(payments, selectedMonth), selectedMonth)
+  const salesByDay = dailySales(orders, selectedMonth)
 
   // Gifts are not collected; status eligibility and debt math share one contract.
   const receivableOrders = orders.filter(o => !o.is_gift && isBillableOrder(o))
@@ -353,6 +355,8 @@ export default function Finances() {
                 </div>
               </div>
             </div>
+
+            <DailySalesChart days={salesByDay} peak={salesPeak(salesByDay)} monthName={monthLabel(selectedMonth)} money={money} today={nicaraguaToday()} />
 
             <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 ${totalPending > 0 ? 'bg-red-50' : 'bg-emerald-50'}`}>
               <div className='min-w-0'>

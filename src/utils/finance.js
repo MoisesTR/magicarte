@@ -1,7 +1,7 @@
 // Shared finance primitives so the dashboard and the machine goals always agree
 // on what "net" means and on which calendar day a payment belongs to.
 
-import { getPaymentSummary, isBillableOrder, summarizeReceivables } from './orderPayments.js'
+import { getOrderChargeTotal, getPaymentSummary, isBillableOrder, summarizeReceivables } from './orderPayments.js'
 export { COMMISSION_RATE } from './orderPayments.js'
 export const TZ = 'America/Managua'
 
@@ -132,4 +132,29 @@ export function earlierOrdersCash(rows = [], month) {
   if (!earlier.length) return null
   const amount = earlier.reduce((sum, row) => sum + cents(row.amount), 0) / 100
   return { amount, months: earlier.map(row => row.month) }
+}
+
+/** One row per calendar day of a 'YYYY-MM' month: the customer charge and count of the sales dated that day. */
+export function dailySales(orders = [], month) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const length = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const days = Array.from({ length }, (_, index) => {
+    const date = `${month}-${String(index + 1).padStart(2, '0')}`
+    return { date, day: index + 1, weekday: new Date(`${date}T12:00:00Z`).getUTCDay(), total: 0, count: 0 }
+  })
+  for (const order of orders) {
+    if (order.is_gift || !isBillableOrder(order)) continue
+    const date = String(order.order_date || '').slice(0, 10)
+    if (date.slice(0, 7) !== month) continue
+    const row = days[Number(date.slice(8)) - 1]
+    if (!row) continue
+    row.total = (cents(row.total) + cents(getOrderChargeTotal(order))) / 100
+    row.count += 1
+  }
+  return days
+}
+
+/** The day with the most sales, or null when nothing was sold. */
+export function salesPeak(days = []) {
+  return days.reduce((best, day) => (day.total > (best?.total || 0) ? day : best), null)
 }
