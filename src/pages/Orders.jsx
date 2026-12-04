@@ -8,6 +8,7 @@ import useThreadOrderImport from '../hooks/useThreadOrderImport'
 import ThreadConversionNotice from '../components/ThreadConversionNotice'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
+import { startAutoRefresh } from '../utils/autoRefresh'
 import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../utils/orderPayments'
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
@@ -266,17 +267,18 @@ export default function Orders() {
     }
   }, [formData.customer_name, showForm, currentBusinessId])
 
-  const fetchOrders = async () => {
-    setLoading(true)
+  const fetchOrders = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
       const { data, error } = await fetchOrdersForBusiness(currentBusinessId)
 
       if (error) throw error
       setOrders(data || [])
     } catch (error) {
-      toast.error('Error al cargar pedidos: ' + error.message)
+      // A background refresh never interrupts with errors; the next one retries.
+      if (!silent) toast.error('Error al cargar pedidos: ' + error.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -762,6 +764,15 @@ export default function Orders() {
   }
 
   const touchDrag = useBoardTouchDrag(moveOrderToStatus)
+
+  // Keep a board left open (e.g., on a monitor) current, without touching what the owner is editing.
+  const busyRef = useRef(false)
+  busyRef.current = showForm || Boolean(draggedOrderId) || Boolean(touchDrag.draggingId)
+  useEffect(() => {
+    if (!user || !currentBusinessId) return undefined
+    return startAutoRefresh({ refresh: () => fetchOrders({ silent: true }), isBusy: () => busyRef.current })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, currentBusinessId])
   const touchDraggedOrder = touchDrag.draggingId ? orders.find(o => o.id === touchDrag.draggingId) : null
 
   const addPayment = async () => {
