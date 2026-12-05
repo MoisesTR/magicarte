@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { dailySales, salesPeak, summarizeMonthOrders } from '../src/utils/finance.js'
+import { averageSalesDay, dailySales, salesPeak, summarizeMonthOrders } from '../src/utils/finance.js'
 
 const orders = [
   { status: 'completed', order_date: '2026-11-03', total_amount: 500, delivery_fee: 80 },
@@ -36,4 +36,10 @@ test('Finances shows the daily sales chart for the selected month', async () => 
   const page = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
   assert.match(page, /<DailySalesChart/)
   assert.match(page, /dailySales\(orders, selectedMonth\)/)
+})
+
+test('the average per selling day is rounded to whole córdobas', () => {
+  const days = [{ total: 7400 }, { total: 2000 }, { total: 1981 }, { total: 0 }]
+  assert.equal(averageSalesDay(days), 3794)
+  assert.equal(averageSalesDay([{ total: 0 }]), 0)
 })

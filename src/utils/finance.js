@@ -158,3 +158,10 @@ export function dailySales(orders = [], month) {
 export function salesPeak(days = []) {
   return days.reduce((best, day) => (day.total > (best?.total || 0) ? day : best), null)
 }
+
+/** Average sales of the days that sold something, rounded to whole córdobas. */
+export function averageSalesDay(days = []) {
+  const sold = days.filter(day => day.total > 0)
+  if (!sold.length) return 0
+  return Math.round(sold.reduce((sum, day) => sum + day.total, 0) / sold.length)
+}

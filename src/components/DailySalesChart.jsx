@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
+import { averageSalesDay } from '../utils/finance'
 
 const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const AXIS_DAYS = [1, 8, 15, 22, 29]
@@ -11,8 +12,7 @@ const ordersLabel = (count) => `${count} pedido${count !== 1 ? 's' : ''}`
 export default function DailySalesChart({ days, peak, monthName, money, today }) {
   const [activeDate, setActiveDate] = useState(null)
   const max = peak?.total || 1
-  const soldDays = days.filter(day => day.total > 0)
-  const average = soldDays.length ? soldDays.reduce((sum, day) => sum + day.total, 0) / soldDays.length : 0
+  const average = averageSalesDay(days)
   const active = days.find(day => day.date === activeDate) || peak
 
   return (
