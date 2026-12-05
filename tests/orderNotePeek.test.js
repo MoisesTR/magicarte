@@ -12,7 +12,8 @@ async function loadOrderNotePeek() {
     .replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '')
     .replace('export default function OrderNotePeek', 'function OrderNotePeek')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'transform', format: 'cjs' })
-  return new Function('React', 'useState', `${code}; return OrderNotePeek`)(React, React.useState)
+  const { missingItems } = await import('../src/utils/orderNotes.js')
+  return new Function('React', 'useState', 'missingItems', `${code}; return OrderNotePeek`)(React, React.useState, missingItems)
 }
 
 const render = async (props) => renderToStaticMarkup(React.createElement(await loadOrderNotePeek(), props))
@@ -59,6 +60,24 @@ test('a saved note is trimmed and an empty one is cleared', async () => {
   const { orderNoteFields } = await import('../src/utils/orderNotes.js')
   assert.deepEqual(orderNoteFields('  Cambiar a Luna \n'), { notes: 'Cambiar a Luna' })
   assert.deepEqual(orderNoteFields('   '), { notes: null })
+})
+
+test('note lines starting with "Falta:" are read as missing materials or steps', async () => {
+  const { missingItems } = await import('../src/utils/orderNotes.js')
+  assert.deepEqual(missingItems('Cliente pidió base grabada\nFalta: cortar plywood okume\n  falta:  comprar tablas \nNo falta nada más'), [
+    'cortar plywood okume',
+    'comprar tablas',
+  ])
+  assert.deepEqual(missingItems(null), [])
+  assert.deepEqual(missingItems('Falta:   '), [])
+})
+
+test('a card shows each missing item without opening the note', async () => {
+  const html = await render({ notes: 'Entregar el lunes\nFalta: cortar plywood okume' })
+  assert.match(html, /⚠️/)
+  assert.match(html, /Falta: cortar plywood okume/)
+  assert.match(html, /aria-expanded="false"/)
+  assert.doesNotMatch(html, /Entregar el lunes/)
 })
 
 test('board cards save a quick note edit on the order', async () => {

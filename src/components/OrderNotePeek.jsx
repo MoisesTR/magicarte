@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { missingItems } from '../utils/orderNotes'
 
 const pillClass = 'inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors'
 
 /**
  * A 📝 pill on a board card that opens the order's note in place, without
  * opening the editor. With `onSave`, the note can also be added or edited there.
+ * Lines starting with "Falta:" stay visible on the card as a reminder.
  */
 export default function OrderNotePeek({ notes, onSave, defaultOpen = false, defaultEditing = false }) {
   const [open, setOpen] = useState(defaultOpen)
@@ -22,8 +24,19 @@ export default function OrderNotePeek({ notes, onSave, defaultOpen = false, defa
     if (saved) { setEditing(false); setOpen(true) }
   }
 
+  const missing = missingItems(text)
+
   return (
     <div className='mt-2' onClick={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
+      {!editing && missing.length > 0 && (
+        <ul className='mb-1.5 space-y-1'>
+          {missing.map((item, index) => (
+            <li key={index} className='rounded-lg bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800 [overflow-wrap:anywhere]'>
+              <span aria-hidden='true'>⚠️</span> Falta: {item}
+            </li>
+          ))}
+        </ul>
+      )}
       {editing ? (
         <div className='space-y-1.5'>
           <textarea
