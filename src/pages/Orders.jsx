@@ -14,6 +14,7 @@ import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orde
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import OrderNotePeek from '../components/OrderNotePeek'
+import OrderReceiptButton from '../components/OrderReceiptButton'
 import { orderNoteFields } from '../utils/orderNotes'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -1815,6 +1816,7 @@ export default function Orders() {
                       >
                         {paymentStatusLabels[paySummary.status]} · Pagos
                       </button>
+                      <OrderReceiptButton order={order} />
                       <div className='flex items-center gap-1 ml-auto'>
 
 		                        <button
