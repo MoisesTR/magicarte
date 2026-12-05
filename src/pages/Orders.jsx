@@ -13,6 +13,7 @@ import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
+import OrderNotePeek from '../components/OrderNotePeek'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
 import OrderProfitLine from '../components/OrderProfitLine'
@@ -1639,6 +1640,7 @@ export default function Orders() {
 	                                  {new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString('es-NI')}
 	                                </div>
 	                              )}
+                              <OrderNotePeek notes={order.notes} />
 
 	                            </div>
 	                          )
