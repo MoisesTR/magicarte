@@ -14,6 +14,7 @@ import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orde
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import OrderNotePeek from '../components/OrderNotePeek'
+import { orderNoteFields } from '../utils/orderNotes'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
 import OrderProfitLine from '../components/OrderProfitLine'
@@ -737,6 +738,21 @@ export default function Orders() {
       setOrders(prev => patchOrder(prev, order.id, previous))
       toast.error('Error al actualizar el diseño')
     }
+  }
+
+  // A quick note edit from the board; a failed save restores the previous note.
+  const saveOrderNote = async (order, text) => {
+    const fields = orderNoteFields(text)
+    const previous = { notes: order.notes ?? null }
+    setOrders(prev => patchOrder(prev, order.id, fields))
+    const { error } = await updateOrder(order.id, fields)
+    if (error) {
+      setOrders(prev => patchOrder(prev, order.id, previous))
+      toast.error('No se pudo guardar la nota')
+      return false
+    }
+    toast.success('Nota guardada')
+    return true
   }
 
   // Shown immediately and saved in the background; a failed save moves it back.
@@ -1640,7 +1656,7 @@ export default function Orders() {
 	                                  {new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString('es-NI')}
 	                                </div>
 	                              )}
-                              <OrderNotePeek notes={order.notes} />
+                              <OrderNotePeek notes={order.notes} onSave={(text) => saveOrderNote(order, text)} />
 
 	                            </div>
 	                          )

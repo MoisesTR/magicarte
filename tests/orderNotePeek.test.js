@@ -37,6 +37,36 @@ test('an opened note shows its text with line breaks kept', async () => {
   assert.ok(html.includes('Línea 1\nLínea 2'))
 })
 
+test('an order without a note offers a quiet add-note button when notes can be saved', async () => {
+  const html = await render({ notes: '', onSave: async () => true })
+  assert.match(html, /aria-label="Agregar nota al pedido"/)
+  assert.match(html, /＋ Nota/)
+})
+
+test('an opened note offers a quick edit button when notes can be saved', async () => {
+  const html = await render({ notes: 'Entregar el miércoles', onSave: async () => true, defaultOpen: true })
+  assert.match(html, /aria-label="Editar nota del pedido"/)
+})
+
+test('editing shows the current note in a text box with save and cancel', async () => {
+  const html = await render({ notes: 'Entregar el miércoles', onSave: async () => true, defaultEditing: true })
+  assert.match(html, /<textarea[^>]*aria-label="Nota del pedido"[^>]*>Entregar el miércoles<\/textarea>/)
+  assert.match(html, />Guardar</)
+  assert.match(html, />Cancelar</)
+})
+
+test('a saved note is trimmed and an empty one is cleared', async () => {
+  const { orderNoteFields } = await import('../src/utils/orderNotes.js')
+  assert.deepEqual(orderNoteFields('  Cambiar a Luna \n'), { notes: 'Cambiar a Luna' })
+  assert.deepEqual(orderNoteFields('   '), { notes: null })
+})
+
+test('board cards save a quick note edit on the order', async () => {
+  const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
+  assert.match(source, /<OrderNotePeek notes=\{order\.notes\} onSave=\{\(text\) => saveOrderNote\(order, text\)\} \/>/)
+  assert.match(source, /const saveOrderNote = async \(order, text\) => \{[\s\S]*?orderNoteFields\(text\)[\s\S]*?updateOrder\(order\.id, fields\)/)
+})
+
 test('tapping the note does not open the order editor or start a card drag', async () => {
   const source = await readFile(componentUrl, 'utf8')
   assert.match(source, /onClick=\{[^}]*stopPropagation/)
@@ -46,5 +76,5 @@ test('tapping the note does not open the order editor or start a card drag', asy
 test('board cards render the note peek for each order', async () => {
   const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
   assert.match(source, /import OrderNotePeek from '..\/components\/OrderNotePeek'/)
-  assert.match(source, /<OrderNotePeek notes=\{order\.notes\} \/>/)
+  assert.match(source, /<OrderNotePeek notes=\{order\.notes\}/)
 })
