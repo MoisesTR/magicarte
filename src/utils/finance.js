@@ -165,3 +165,11 @@ export function averageSalesDay(days = []) {
   if (!sold.length) return 0
   return Math.round(sold.reduce((sum, day) => sum + day.total, 0) / sold.length)
 }
+
+/** Full Spanish date for a 'YYYY-MM-DD', e.g. "martes 8 de diciembre de 2026"; '' when empty. */
+export function longDateLabel(date) {
+  if (!date) return ''
+  return new Date(`${String(date).slice(0, 10)}T12:00:00Z`)
+    .toLocaleDateString('es-NI', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .replace(',', '')
+}
