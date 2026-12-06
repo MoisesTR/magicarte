@@ -46,13 +46,22 @@ export function summarizePiecesToProduce(orders = [], { statuses = PRODUCTION_ST
 
   for (const order of orders) {
     if (!statuses.includes(order.status)) continue
+    // Pieces already marked done on the order's checklist are no longer to produce.
+    const doneByKey = new Map()
+    for (const piece of order.order_production_pieces || []) {
+      if (!piece.done) continue
+      const key = pieceKeyForItem(piece)
+      doneByKey.set(key, (doneByKey.get(key) || 0) + 1)
+    }
     for (const item of order.order_items || []) {
-      const pieces = piecesForItem(item)
+      const key = pieceKeyForItem(item)
+      const made = Math.min(piecesForItem(item), doneByKey.get(key) || 0)
+      if (made) doneByKey.set(key, doneByKey.get(key) - made)
+      const pieces = piecesForItem(item) - made
       if (!pieces) continue
       const linked = isLinked(item)
       const catalogName = catalogNameForItem(item)
       const name = nameForItem(item)
-      const key = pieceKeyForItem(item)
       if (!rows.has(key)) rows.set(key, { key, name, pieces: 0, orderNumbers: new Set(), linked })
       const row = rows.get(key)
       if (catalogName) row.name = catalogName

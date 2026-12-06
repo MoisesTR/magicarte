@@ -21,6 +21,7 @@ export const TABLE = {
   ORDERS: 'orders',
   ORDER_ITEMS: 'order_items',
   ORDER_PAYMENTS: 'order_payments',
+  ORDER_PRODUCTION_PIECES: 'order_production_pieces',
   CLIENTS: 'clients',
 }
 export const COLUMNS = {

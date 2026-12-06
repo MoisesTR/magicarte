@@ -15,6 +15,7 @@ import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
+import ProductionChecklist from '../components/ProductionChecklist'
 import { orderNoteFields } from '../utils/orderNotes'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -740,6 +741,8 @@ export default function Orders() {
       toast.error('Error al actualizar el diseño')
     }
   }
+
+  const setOrderPieces = (orderId, pieces) => setOrders(prev => patchOrder(prev, orderId, { order_production_pieces: pieces }))
 
   // A quick note edit from the board; a failed save restores the previous note.
   const saveOrderNote = async (order, text) => {
@@ -1633,6 +1636,7 @@ export default function Orders() {
                                   <OrderDesignBadge order={order} onAdvance={updateOrderDesign} compact />
                                 </div>
                               )}
+                              <ProductionChecklist order={order} businessId={currentBusinessId} onPiecesChange={setOrderPieces} />
                               {selectedPieceKey && (
                                 <p className='-mt-1 mb-2 text-xs text-gray-500'>{`${piecesInOrderForKey(order, selectedPieceKey)} piezas de este producto`}</p>
                               )}
@@ -1796,6 +1800,10 @@ export default function Orders() {
                         <p className='text-base text-gray-700 whitespace-pre-wrap'><strong>Notas:</strong> {order.notes}</p>
                       </div>
                     )}
+
+                    <div className='mb-3'>
+                      <ProductionChecklist order={order} businessId={currentBusinessId} onPiecesChange={setOrderPieces} />
+                    </div>
 
                     {/* Actions */}
                     <div className='flex flex-wrap items-center gap-2 pt-3 border-t border-gray-100'>

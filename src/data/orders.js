@@ -14,6 +14,7 @@ const ORDER_SELECT = `
     products (name, image_url, width, length)
   ),
   order_payments (id, order_id, amount, method, paid_at, note, created_at),
+  order_production_pieces (id, order_id, product_id, product_name, label, position, done, done_at),
   clients (id, name)
 `
 
