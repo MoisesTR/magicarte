@@ -61,11 +61,16 @@ test('items keep quantity, unit price, subtotal and the set they came in', () =>
   assert.equal(items[1].detail, 'Set de 3 Esferas (3 piezas)')
 })
 
-test('pickup orders name the two pickup points', () => {
+test('a pickup with no agreed point reads as delivery still to confirm', () => {
   const { delivery } = orderReceipt(baseOrder)
-  assert.equal(delivery.label, 'Retiro en punto de entrega')
-  assert.equal(delivery.detail, 'Campo Bruce o Puente El Edén')
+  assert.equal(delivery.label, 'Entrega por confirmar')
+  assert.equal(delivery.detail, null)
   assert.equal(delivery.date, '2026-12-08')
+})
+
+test('a pickup names only the point written on the order', () => {
+  assert.equal(orderReceipt({ ...baseOrder, delivery_address: 'Puente el Eden' }).delivery.label, 'Retiro en Puente El Edén')
+  assert.equal(orderReceipt({ ...baseOrder, delivery_address: 'Retira en Campo Bruce' }).delivery.label, 'Retiro en Campo Bruce')
 })
 
 test('delivery orders show the address, recipient and fee, and the total includes the fee', () => {
@@ -84,6 +89,24 @@ test('delivery orders show the address, recipient and fee, and the total include
   assert.equal(receipt.depositDue, 645)
 })
 
+test('a Managua delivery without a fee yet shows the shipping cost as pending', () => {
+  const receipt = orderReceipt({ ...baseOrder, delivery_method: 'delivery', delivery_address: 'Barrio Ejemplo, Managua', delivery_fee: 0 })
+  assert.equal(receipt.deliveryPending, true)
+  const rows = receiptRows(receipt, (value) => `C$${value}`).map(row => [row.text, row.right || ''].join(' | '))
+  assert.ok(rows.includes('Envío | Por confirmar'))
+  assert.ok(rows.includes('Total (sin envío) | C$1200'))
+})
+
+test('a pickup at a named point or a charged delivery has nothing pending', () => {
+  const money = (value) => `C$${value}`
+  const pickup = receiptRows(orderReceipt({ ...baseOrder, delivery_address: 'Campo Bruce' }), money).map(row => [row.text, row.right || ''].join(' | '))
+  assert.ok(pickup.includes('Total | C$1200'))
+  assert.ok(!pickup.some(row => row.startsWith('Envío')))
+  const charged = receiptRows(orderReceipt({ ...baseOrder, delivery_method: 'delivery', delivery_address: 'Barrio Ejemplo', delivery_fee: 90 }), money).map(row => [row.text, row.right || ''].join(' | '))
+  assert.ok(charged.includes('Envío | C$90'))
+  assert.ok(charged.includes('Total | C$1290'))
+})
+
 test('shipments by CargoTrans are named as such', () => {
   const { delivery } = orderReceipt({ ...baseOrder, delivery_method: 'delivery', delivery_address: 'CargoTrans Estelí' })
   assert.equal(delivery.label, 'Envío por CargoTrans')
@@ -96,10 +119,11 @@ test('the drawn rows carry the totals, payments and balance customers need', () 
     ...baseOrder,
     order_payments: [{ amount: 600, method: 'transferencia', paid_at: '2026-12-04' }],
   }), money).map(row => [row.text, row.right || ''].join(' | '))
-  assert.ok(rows.includes('Total | C$1200'))
+  assert.ok(rows.includes('Total (sin envío) | C$1200'))
+  assert.ok(rows.includes('Envío | Por confirmar'))
   assert.ok(rows.some(row => row.startsWith('Transferencia') && row.endsWith('C$600')))
   assert.ok(rows.includes('Saldo pendiente | C$600'))
-  assert.ok(rows.includes('Retiro en punto de entrega | '))
+  assert.ok(rows.includes('Entrega por confirmar | '))
 })
 
 test('a pending order shows the deposit to pay instead of a balance', () => {
@@ -141,4 +165,12 @@ test('without a share sheet the image is downloaded', async () => {
   }
   assert.equal(await shareReceiptImage('blob', 'Comprobante-136.png', environment), 'downloaded')
   assert.deepEqual(clicked, [{ href: 'blob:url', download: 'Comprobante-136.png' }])
+})
+
+test('while money is owed the receipt says the rest is paid once the order is ready', () => {
+  const note = 'El saldo se cancela cuando su pedido esté listo, antes de enviárselo.'
+  const texts = (order) => receiptRows(orderReceipt(order), String).map(row => row.text)
+  assert.ok(texts(baseOrder).includes('El 50% restante se cancela cuando su pedido esté listo, antes de enviárselo.'))
+  assert.ok(texts({ ...baseOrder, order_payments: [{ amount: 600, method: 'transferencia', paid_at: '2026-12-04' }] }).includes(note))
+  assert.ok(!texts({ ...baseOrder, order_payments: [{ amount: 1200, method: 'tarjeta', paid_at: '2026-12-04' }] }).some(text => text.includes('se cancela')))
 })

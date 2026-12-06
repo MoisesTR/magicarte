@@ -3,7 +3,11 @@
 import { getOrderChargeTotal, getPaymentSummary } from './orderPayments.js'
 
 const PAYMENT_METHODS = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta' }
-const PICKUP_POINTS = 'Campo Bruce o Puente El Edén'
+// Pickup point named on the order (written in its address field), if any.
+const PICKUP_POINTS = [
+  { pattern: /puente\s+(el\s+)?ed[eé]n|\bed[eé]n\b/i, name: 'Puente El Edén' },
+  { pattern: /campo\s+bruce/i, name: 'Campo Bruce' },
+]
 const STAGES = {
   pending: { title: 'Pedido', label: 'Pendiente de anticipo' },
   deposit: { title: 'Comprobante', label: 'Anticipo recibido' },
@@ -24,7 +28,9 @@ export function receiptDate(value) {
 function deliveryOf(order) {
   const address = String(order.delivery_address || '').trim()
   if (order.delivery_method !== 'delivery') {
-    return { label: 'Retiro en punto de entrega', detail: PICKUP_POINTS, date: order.estimated_delivery_date || null }
+    // "pickup" is the order form's default, so without a named point nothing was agreed yet.
+    const point = PICKUP_POINTS.find(({ pattern }) => pattern.test(address))
+    return { label: point ? `Retiro en ${point.name}` : 'Entrega por confirmar', detail: null, date: order.estimated_delivery_date || null }
   }
   if (/cargo\s*trans/i.test(address)) {
     return { label: 'Envío por CargoTrans', detail: address, date: order.estimated_delivery_date || null }
@@ -47,6 +53,10 @@ function itemOf(item) {
 /** Everything the receipt shows, derived from a stored order with its items and payments. */
 export function orderReceipt(order) {
   const total = getOrderChargeTotal(order)
+  const delivery = deliveryOf(order)
+  const fee = toNumber(order.delivery_fee)
+  // The shipping cost is unknown while the delivery is undecided, or for a Managua delivery not yet priced.
+  const deliveryPending = delivery.label === 'Entrega por confirmar' || (delivery.label === 'Delivery en Managua' && fee <= 0)
   const summary = getPaymentSummary(order.order_payments, total)
   const stage = summary.status === 'unpaid' ? 'pending' : summary.status === 'paid' ? 'paid' : 'deposit'
   return {
@@ -59,8 +69,9 @@ export function orderReceipt(order) {
     stageLabel: STAGES[stage].label,
     items: (order.order_items || []).map(itemOf),
     productTotal: toNumber(order.total_amount),
-    deliveryFee: toNumber(order.delivery_fee),
-    delivery: deliveryOf(order),
+    deliveryFee: fee,
+    delivery,
+    deliveryPending,
     total,
     payments: (order.order_payments || []).map(payment => ({
       date: payment.paid_at,
@@ -85,7 +96,8 @@ export function receiptRows(receipt, money) {
     rows.push({ text: note, style: 'muted' })
   }
   if (receipt.deliveryFee > 0) rows.push({ text: 'Envío', right: money(receipt.deliveryFee) })
-  rows.push({ text: 'Total', right: money(receipt.total), style: 'total' })
+  else if (receipt.deliveryPending) rows.push({ text: 'Envío', right: 'Por confirmar' })
+  rows.push({ text: receipt.deliveryPending ? 'Total (sin envío)' : 'Total', right: money(receipt.total), style: 'total' })
 
   rows.push({ text: 'Entrega', style: 'section' }, { text: receipt.delivery.label })
   if (receipt.delivery.detail) rows.push({ text: receipt.delivery.detail, style: 'muted' })
@@ -99,6 +111,8 @@ export function receiptRows(receipt, money) {
   rows.push(receipt.stage === 'pending'
     ? { text: 'Anticipo para agendar (50%)', right: money(receipt.depositDue), style: 'highlight' }
     : { text: 'Saldo pendiente', right: money(receipt.balance), style: 'highlight' })
+  if (receipt.stage === 'pending') rows.push({ text: 'El 50% restante se cancela cuando su pedido esté listo, antes de enviárselo.', style: 'note' })
+  else if (receipt.balance > 0) rows.push({ text: 'El saldo se cancela cuando su pedido esté listo, antes de enviárselo.', style: 'note' })
   return rows
 }
 
@@ -108,11 +122,12 @@ const FONTS = {
   strong: '600 34px system-ui, -apple-system, Segoe UI, sans-serif',
   normal: '400 32px system-ui, -apple-system, Segoe UI, sans-serif',
   muted: '400 27px system-ui, -apple-system, Segoe UI, sans-serif',
+  note: '400 27px system-ui, -apple-system, Segoe UI, sans-serif',
   total: '700 38px system-ui, -apple-system, Segoe UI, sans-serif',
   highlight: '700 38px system-ui, -apple-system, Segoe UI, sans-serif',
 }
-const LINE = { section: 40, strong: 46, normal: 44, muted: 38, total: 56, highlight: 56 }
-const GAP_BEFORE = { section: 34, total: 14, highlight: 20 }
+const LINE = { section: 40, strong: 46, normal: 44, muted: 38, note: 38, total: 56, highlight: 56 }
+const GAP_BEFORE = { section: 34, total: 14, highlight: 20, note: 16 }
 
 function wrap(ctx, text, maxWidth) {
   const words = String(text).split(/\s+/)
@@ -198,7 +213,7 @@ export async function drawReceipt(canvas, receipt, money, { logoUrl, business = 
       ctx.fillRect(pad - 20, top - 4, width - pad * 2 + 40, LINE.highlight * lines.length + 12)
     }
     ctx.font = FONTS[style]
-    ctx.fillStyle = style === 'muted' ? COLORS.muted : style === 'section' ? COLORS.accent : COLORS.ink
+    ctx.fillStyle = style === 'muted' || style === 'note' ? COLORS.muted : style === 'section' ? COLORS.accent : COLORS.ink
     lines.forEach((line, lineIndex) => {
       const text = style === 'section' ? line.toUpperCase() : line
       ctx.fillText(text, pad, top + LINE[style] * (lineIndex + 1) - 12)
