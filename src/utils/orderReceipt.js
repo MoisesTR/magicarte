@@ -47,7 +47,7 @@ function itemOf(item) {
     ? units > 1 ? `${item.presentation_label} (${quantity * units} piezas)` : item.presentation_label
     : null
   const unitPrice = toNumber(item.unit_price)
-  return { name: item.product_name, detail, quantity, unitPrice, subtotal: toNumber(item.subtotal) || unitPrice * quantity }
+  return { name: item.product_name, detail, quantity, unitPrice, subtotal: toNumber(item.subtotal) || unitPrice * quantity, perSet: Boolean(item.presentation_label) && units > 1 }
 }
 
 /** Everything the receipt shows, derived from a stored order with its items and payments. */
@@ -92,8 +92,10 @@ export function receiptRows(receipt, money) {
   rows.push({ text: 'Productos', style: 'section' })
   for (const item of receipt.items) {
     rows.push({ text: `${item.quantity} × ${item.name}`, right: money(item.subtotal) })
-    const note = [item.detail, `${money(item.unitPrice)} c/u`].filter(Boolean).join(' · ')
-    rows.push({ text: note, style: 'muted' })
+    // A unit price only helps with several pieces; a set's price is per set, not per piece.
+    const price = item.quantity > 1 ? `${money(item.unitPrice)} ${item.perSet ? 'por set' : 'c/u'}` : null
+    const note = [item.detail, price].filter(Boolean).join(' · ')
+    if (note) rows.push({ text: note, style: 'muted' })
   }
   if (receipt.deliveryFee > 0) rows.push({ text: 'Envío', right: money(receipt.deliveryFee) })
   else if (receipt.deliveryPending) rows.push({ text: 'Envío', right: 'Por confirmar' })
@@ -104,13 +106,13 @@ export function receiptRows(receipt, money) {
   if (receipt.delivery.date) rows.push({ text: `Fecha estimada: ${receiptDate(receipt.delivery.date)}`, style: 'muted' })
 
   rows.push({ text: 'Pagos', style: 'section' })
-  if (!receipt.payments.length) rows.push({ text: 'Aún sin pagos registrados', style: 'muted' })
+  if (!receipt.payments.length) rows.push({ text: 'Aún no hay pagos', style: 'muted' })
   for (const payment of receipt.payments) {
     rows.push({ text: `${payment.method} · ${receiptDate(payment.date)}`, right: money(payment.amount) })
   }
-  rows.push(receipt.stage === 'pending'
-    ? { text: 'Anticipo para agendar (50%)', right: money(receipt.depositDue), style: 'highlight' }
-    : { text: 'Saldo pendiente', right: money(receipt.balance), style: 'highlight' })
+  if (receipt.stage === 'pending') rows.push({ text: 'Anticipo para agendar (50%)', right: money(receipt.depositDue), style: 'highlight' })
+  else if (receipt.stage === 'paid') rows.push({ text: 'Pagado completo ✓', style: 'highlight' })
+  else rows.push({ text: 'Saldo pendiente', right: money(receipt.balance), style: 'highlight' })
   if (receipt.stage === 'pending') rows.push({ text: 'El 50% restante se cancela cuando su pedido esté listo, antes de enviárselo.', style: 'note' })
   else if (receipt.balance > 0) rows.push({ text: 'El saldo se cancela cuando su pedido esté listo, antes de enviárselo.', style: 'note' })
   return rows

@@ -57,7 +57,8 @@ test('a fully paid order reads as paid with nothing left', () => {
 
 test('items keep quantity, unit price, subtotal and the set they came in', () => {
   const { items } = orderReceipt(baseOrder)
-  assert.deepEqual(items[0], { name: 'Adornos con gorrito Navideño', detail: null, quantity: 3, unitPrice: 190, subtotal: 570 })
+  assert.deepEqual(items[0], { name: 'Adornos con gorrito Navideño', detail: null, quantity: 3, unitPrice: 190, subtotal: 570, perSet: false })
+  assert.equal(items[1].perSet, true)
   assert.equal(items[1].detail, 'Set de 3 Esferas (3 piezas)')
 })
 
@@ -173,4 +174,35 @@ test('while money is owed the receipt says the rest is paid once the order is re
   assert.ok(texts(baseOrder).includes('El 50% restante se cancela cuando su pedido esté listo, antes de enviárselo.'))
   assert.ok(texts({ ...baseOrder, order_payments: [{ amount: 600, method: 'transferencia', paid_at: '2026-12-04' }] }).includes(note))
   assert.ok(!texts({ ...baseOrder, order_payments: [{ amount: 1200, method: 'tarjeta', paid_at: '2026-12-04' }] }).some(text => text.includes('se cancela')))
+})
+
+const rowTexts = (order) => receiptRows(orderReceipt(order), (value) => `C$${value}`).map(row => [row.text, row.right || ''].join(' | '))
+
+test('unit prices read "c/u" for loose pieces and "por set" for sets, and are left out for a single one', () => {
+  const rows = rowTexts({
+    ...baseOrder,
+    order_items: [
+      { product_name: 'Adorno', quantity: 3, unit_price: 190, subtotal: 570 },
+      { product_name: 'Esfera de anime', quantity: 1, unit_price: 630, subtotal: 630, presentation_label: 'Set de 3 Esferas', units_per_presentation: 3 },
+      { product_name: 'Esfera Pokémon', quantity: 2, unit_price: 620, subtotal: 1240, presentation_label: 'Set de 3 Esferas', units_per_presentation: 3 },
+      { product_name: 'Llavero', quantity: 1, unit_price: 100, subtotal: 100 },
+    ],
+  })
+  assert.ok(rows.includes('C$190 c/u | '))
+  assert.ok(rows.includes('Set de 3 Esferas (3 piezas) | '))
+  assert.ok(rows.includes('Set de 3 Esferas (6 piezas) · C$620 por set | '))
+  assert.ok(!rows.some(row => row.includes('c/u') && row.includes('630')))
+  const llavero = rows.indexOf('1 × Llavero | C$100')
+  assert.ok(llavero >= 0)
+  assert.ok(!rows[llavero + 1].startsWith('C$100'))
+})
+
+test('a fully paid order closes with "Pagado completo" instead of a zero balance', () => {
+  const rows = rowTexts({ ...baseOrder, order_payments: [{ amount: 1200, method: 'tarjeta', paid_at: '2026-12-04' }] })
+  assert.ok(rows.includes('Pagado completo ✓ | '))
+  assert.ok(!rows.some(row => row.startsWith('Saldo pendiente')))
+})
+
+test('an order with no payments says so in plain words', () => {
+  assert.ok(rowTexts(baseOrder).includes('Aún no hay pagos | '))
 })
