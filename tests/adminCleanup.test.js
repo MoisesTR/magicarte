@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { moneyNIO } from '../src/utils/finance.js'
-import * as feed from '../src/utils/whatsappFeed.js'
 import { normalizeClientPhone } from '../src/utils/orderClientLink.js'
 
 for (const [value, expected] of [
@@ -16,7 +15,6 @@ for (const [value, expected] of [
 ]) test(`shared phone normalization preserves ${JSON.stringify(value)}`, async () => {
   const { normalizePhone } = await import('../src/utils/phone.js')
   assert.equal(normalizePhone(value), expected)
-  assert.equal(feed.normalizePhone, normalizePhone, 'legacy feed export is an alias, not another implementation')
   assert.equal(normalizeClientPhone, normalizePhone, 'legacy client export is an alias')
 })
 
@@ -29,12 +27,6 @@ for (const [value, expected] of [
 ]) test(`WhatsApp phone normalization preserves ${JSON.stringify(value)}`, async () => {
   const { toWhatsAppPhone } = await import('../src/utils/phone.js')
   assert.equal(toWhatsAppPhone(value), expected)
-  assert.equal(feed.chatPhone({ customer_phone: value }), expected)
-})
-
-test('short equal numbers do not become inferred order matches after sharing normalization', () => {
-  const common = { business_id: 1, created_at: '2026-11-20T12:00:00Z' }
-  assert.equal(feed.matchThreadsToOrders([{ ...common, id: 't', chat_key: '1234567' }], [{ ...common, id: 'o', customer_phone: '1234567', status: 'pending' }]).size, 0)
 })
 
 for (const [file, field] of [
@@ -85,16 +77,10 @@ test('Magic Arte no longer retains unreachable engraving and disabled reminder b
   assert.doesNotMatch(source, /isInPerson|SHOW_SOCIAL_MEDIA|SHOW_WHATSAPP_REMINDER|openFollowUpWhatsApp|followUpReasonLabels|getFollowUpColor/)
 })
 
-test('admin copy uses formal QR wording and consistent WhatsApp labels', async () => {
+test('admin copy uses formal QR wording', async () => {
   const orders = await readFile('src/pages/Orders.jsx', 'utf8')
   assert.match(orders, /Visítenos/)
   assert.doesNotMatch(orders, /Visitanos/)
-  const source = await readFile('src/pages/WhatsAppFeed.jsx', 'utf8')
-  assert.match(source, /unanswered: 'Sin responder'/)
-  assert.match(source, /waiting: 'Esperando al cliente'/)
-  const groups = feed.groupThreads([], '2026-11-20')
-  assert.ok(groups.some(group => group.title === 'Sin responder'))
-  assert.ok(groups.some(group => group.title === 'Esperando al cliente'))
 })
 
 test('Magic Arte money displays use the shared formatter rather than rounding totals', async () => {

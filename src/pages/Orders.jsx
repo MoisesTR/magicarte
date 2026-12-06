@@ -1,11 +1,7 @@
 import { normalizePhone } from '../utils/phone'
-import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, moneyNIO } from '../utils/finance'
+import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, longDateLabel, moneyNIO } from '../utils/finance'
 import { replaceOrderItems } from '../utils/orderItemsSave'
-import { resolveOrderClient, applyClientMatch, phoneToLearn } from '../utils/orderClientLink'
-import useThreadOrderDraft from '../hooks/useThreadOrderDraft'
-import ThreadOrderDraftNotice from '../components/ThreadOrderDraftNotice'
-import useThreadOrderImport from '../hooks/useThreadOrderImport'
-import ThreadConversionNotice from '../components/ThreadConversionNotice'
+import { resolveOrderClient, phoneToLearn } from '../utils/orderClientLink'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { startAutoRefresh } from '../utils/autoRefresh'
@@ -47,9 +43,6 @@ import {
 } from '../data/clients'
 import { addPayment as addPaymentRow, deletePayment as deletePaymentRow } from '../data/payments'
 import toast from 'react-hot-toast'
-import { conversationForDraft } from '../utils/orderDraftFromThread'
-import { readChatTextFromZip, depositFromNotes } from '../utils/chatExport'
-import { loadOurSenders } from '../utils/whatsappFeed'
 import { fetchCalcQuote, fetchOrderForQuote, fetchProductForQuote } from '../data/calcQuotes'
 import { newOrderForm, orderFormFromQuote, calculatorDataFromQuote } from '../utils/quoteForms'
 
@@ -74,7 +67,6 @@ export default function Orders() {
   const [showForm, setShowForm] = useState(false)
   const [editingOrder, setEditingOrder] = useState(null)
   const [products, setProducts] = useState([])
-  const [catalogBusinessId, setCatalogBusinessId] = useState(null)
   const productRequest = useRef(0)
   const [filterStatus, setFilterStatus] = useState('active')
   const [filterPriority, setFilterPriority] = useState('all')
@@ -102,8 +94,6 @@ export default function Orders() {
   const [filterMonth, setFilterMonth] = useState(currentMonth)
   const [filterDelivery, setFilterDelivery] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [chatDragging, setChatDragging] = useState(false)
-  const [chatFileName, setChatFileName] = useState('')
   const [draggedOrderId, setDraggedOrderId] = useState(null)
   const [filterGift, setFilterGift] = useState('no_gifts')
   const [filterPayment, setFilterPayment] = useState('all')
@@ -126,23 +116,8 @@ export default function Orders() {
   })
   const ITEMS_PER_PAGE = 10
 
-  const orderDraft = useThreadOrderDraft(() => newOrderForm(nicaraguaToday()), {
-    businessId: currentBusinessId, products, catalogBusinessId, getSession: () => supabase.auth.getSession(),
-  })
-  const { formData, setFormData } = orderDraft
+  const [formData, setFormData] = useState(() => newOrderForm(nicaraguaToday()))
   const costQuotes = useOrderCostQuotes(orders, showForm ? formData.items : [], currentBusinessId, Boolean(user && currentBusiness.slug === 'magicarte'))
-  const threadImport = useThreadOrderImport((prefilled, thread) => {
-    quoteRequest.current += 1
-    setSourceQuote(null)
-    setExistingQuoteOrder(null)
-    prefilled.items[0]._key = crypto.randomUUID()
-    orderDraft.begin(prefilled, thread)
-    setEditingOrder(null)
-    setEditPayments([])
-    setClientMatches([])
-    setClientSearchOpen(false)
-    setShowForm(true)
-  }, currentBusinessId, Boolean(user && currentBusinessId))
 
   useEffect(() => {
     const checkUser = async () => {
@@ -197,8 +172,6 @@ export default function Orders() {
           orderDate: nicaraguaToday(),
         })
         prefilled.items[0]._key = crypto.randomUUID()
-        orderDraft.clear()
-        threadImport.clearImport()
         setFormData(prefilled)
         setEditingOrder(null)
         setEditPayments([])
@@ -216,8 +189,6 @@ export default function Orders() {
     }
     loadQuote()
     return () => { ignore = true }
-    // Form actions are intentionally read from the render that owns this quote request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, currentBusinessId, quoteId, quoteDeliveryDate])
 
   useEffect(() => {
@@ -292,48 +263,7 @@ export default function Orders() {
     const { data } = await fetchOrderProducts(businessId)
     if (request !== productRequest.current) return
     setProducts(data || [])
-    setCatalogBusinessId(businessId)
   }
-
-  // The pasted chat goes through the same AI draft as a WhatsApp thread; owner edits always win.
-  const fillFromChat = async (text) => {
-    const chat = conversationForDraft(text, loadOurSenders())
-    if (!chat.conversation) {
-      toast.error('El archivo no tiene una conversación de WhatsApp.')
-      return
-    }
-    const items = formData.items.length ? formData.items : [{
-      _key: crypto.randomUUID(), product_id: null, product_query: '', product_open: false, product_active_index: -1,
-      product_name: '', product_description: '', quantity: 1, unit_price: 0, hours_needed: 0, rush_fee: 0, is_custom: false,
-    }]
-    let start = {
-      ...formData,
-      items,
-      customer_name: formData.customer_name || chat.customer_name,
-      customer_phone: formData.customer_phone || chat.customer_phone || '',
-      design_state: formData.design_state || '',
-    }
-    // Saved contacts export only a name: link the existing client so its phone comes along and no duplicate is created.
-    if (!start.client_id && chat.customer_name) {
-      const { data: client } = await findClientByExactName(chat.customer_name, currentBusinessId)
-      if (client) start = applyClientMatch(start, client)
-    }
-    orderDraft.begin(start, { conversation: chat.conversation })
-  }
-
-  const loadChatFile = async (file) => {
-    if (!file) return
-    try {
-      const text = /\.zip$/i.test(file.name) ? await readChatTextFromZip(await file.arrayBuffer()) : await file.text()
-      setChatFileName(file.name)
-      // Uploading the export is the intent to fill the order, so the AI starts right away.
-      await fillFromChat(text)
-    } catch (error) {
-      toast.error(error.message || 'No se pudo leer el archivo del chat.')
-    }
-  }
-
-  const chatDeposit = depositFromNotes(formData.notes)
 
   const addItem = () => {
     setFormData({
@@ -526,7 +456,6 @@ export default function Orders() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    orderDraft.clear()
     setLoading(true)
 
     try {
@@ -636,7 +565,6 @@ export default function Orders() {
         }
       }
 
-      if (!editingOrder) await threadImport.completeConversion(orderId)
       toast.success(editingOrder ? 'Pedido actualizado!' : 'Pedido creado!')
       if (paymentFailed) toast.error('Pedido creado, pero no se pudo registrar el pago. Agréguelo desde el pedido.')
       if (clientLinkFailed) toast.error('Pedido guardado, pero no se pudo vincular el cliente.')
@@ -650,8 +578,6 @@ export default function Orders() {
   }
 
   const resetForm = () => {
-    threadImport.clearImport()
-    orderDraft.clear()
     quoteRequest.current += 1
     setSourceQuote(null)
     setExistingQuoteOrder(null)
@@ -659,16 +585,12 @@ export default function Orders() {
     setEditingOrder(null)
     setEditPayments([])
     setPaymentForm({ amount: '', method: 'transferencia', paid_at: nicaraguaToday(), note: '' })
-    setChatFileName('')
-    setChatDragging(false)
     setClientMatches([])
     setClientSearchOpen(false)
     setShowForm(false)
   }
 
   const editOrder = (order) => {
-    threadImport.clearImport()
-    orderDraft.clear()
     quoteRequest.current += 1
     setSourceQuote(null)
     setExistingQuoteOrder(null)
@@ -1204,7 +1126,6 @@ export default function Orders() {
 
   return (
     <div className='min-h-screen bg-gray-50 py-6'>
-      <ThreadConversionNotice conversion={threadImport} />
       <div className='max-w-7xl mx-auto px-4'>
         {/* Header */}
         <div className='admin-page-header bg-white rounded-2xl shadow-soft p-4 sm:p-5 mb-5'>
@@ -1330,7 +1251,7 @@ export default function Orders() {
               {/* Row 1: Action + Search */}
               <div className='flex flex-wrap items-center gap-3'>
                 <button
-                  onClick={() => { threadImport.clearImport(); orderDraft.clear(); quoteRequest.current += 1; setShowForm(true) }}
+                  onClick={() => { quoteRequest.current += 1; setShowForm(true) }}
                   className='bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-white px-6 py-3 rounded-xl font-semibold hover:from-[#45b86b] hover:to-[#42a8d1] transition-all shadow-lg'
                 >
                   + Nuevo Pedido
@@ -1651,13 +1572,13 @@ export default function Orders() {
                                 ))}
 
                                 {countdown && (
-                                  <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${countdown.color}`}>
+                                  <span title={`Entrega: ${longDateLabel(order.estimated_delivery_date)}`} className={`px-2 py-0.5 rounded-lg text-xs font-bold cursor-help ${countdown.color}`}>
                                     {countdown.text}
                                   </span>
                                 )}
                               </div>
 	                              {order.estimated_delivery_date && (
-	                                <div className='text-xs text-gray-400 mt-1.5'>
+	                                <div className='text-xs text-gray-400 mt-1.5' title={`Entrega: ${longDateLabel(order.estimated_delivery_date)}`}>
 	                                  {new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString('es-NI')}
 	                                </div>
 	                              )}
@@ -1948,33 +1869,6 @@ export default function Orders() {
 
               <form onSubmit={handleSubmit} className='flex flex-col flex-1 overflow-hidden'>
                 <div className='admin-modal-body p-5 space-y-5'>
-                  <ThreadOrderDraftNotice draft={orderDraft} />
-
-                  {!editingOrder && orderDraft.status !== 'loading' && (
-                    <div className='rounded-xl border border-gray-200 p-3'>
-                      <p className='text-sm font-semibold text-gray-700'>Importar chat de WhatsApp</p>
-                      <p className='my-2 text-xs text-gray-500'>
-                        La IA llena el cliente, los productos, las cantidades y la entrega; usted revisa y completa lo que falte. Los teléfonos no se envían a la IA.
-                      </p>
-                      <label
-                        onDragOver={(e) => { e.preventDefault(); setChatDragging(true) }}
-                        onDragLeave={() => setChatDragging(false)}
-                        onDrop={(e) => { e.preventDefault(); setChatDragging(false); loadChatFile(e.dataTransfer.files?.[0]) }}
-                        className={`flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-4 text-center text-sm transition-colors ${chatDragging ? 'border-[#51c879] bg-[#51c879]/10 text-[#2f9e5b]' : 'border-gray-300 text-gray-500 hover:border-[#51c879]'}`}
-                      >
-                        <span className='font-semibold'>Arrastre aquí el chat exportado (.zip o .txt)</span>
-                        <span className='mt-1 text-xs'>o toque para elegirlo</span>
-                        <input
-                          type='file'
-                          accept='.zip,.txt'
-                          onChange={(e) => { loadChatFile(e.target.files?.[0]); e.target.value = '' }}
-                          className='sr-only'
-                        />
-                      </label>
-                      {chatFileName && <p className='mt-2 text-xs font-semibold text-[#2f9e5b]'>Cargado: {chatFileName}</p>}
-                    </div>
-                  )}
-
                   {sourceQuote && !editingOrder && (
                     <div role='status' className='rounded-xl bg-blue-50 p-3 text-sm text-blue-800'>
                       Completado desde la cotización «{sourceQuote.name}». Revise y guarde.
@@ -2268,15 +2162,6 @@ export default function Orders() {
                                 )}
                               </div>
 
-                              {!editingOrder && chatDeposit > 0 && summary.balance > 0.009 && (
-                                <button
-                                  type='button'
-                                  onClick={() => setPaymentForm({ ...paymentForm, amount: String(Math.min(chatDeposit, summary.balance)), note: paymentForm.note || 'anticipo' })}
-                                  className='mb-3 min-h-10 rounded-lg border border-[#51c879] px-3 py-2 text-xs font-semibold text-[#2f9e5b] hover:bg-[#51c879] hover:text-white transition-colors'
-                                >
-                                  Usar anticipo del chat: {moneyNIO(chatDeposit)} (verifique la transferencia)
-                                </button>
-                              )}
                               {summary.balance > 0.009 ? (
                               <div className='flex flex-wrap items-end gap-2'>
                                 <div className='flex-1 min-w-[100px]'>

@@ -25,7 +25,6 @@ const HikariOrders = lazy(() => import('./pages/hikari/Orders'))
 const HikariProducts = lazy(() => import('./pages/hikari/Products'))
 const JoyeriaOrders = lazy(() => import('./pages/joyeria/Orders'))
 const JoyeriaProducts = lazy(() => import('./pages/joyeria/Products'))
-const WhatsAppFeed = lazy(() => import('./pages/WhatsAppFeed'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const PublicFilamentColors = lazy(() => import('./pages/PublicFilamentColors'))
 const Notes = lazy(() => import('./pages/Notes'))
@@ -58,16 +57,17 @@ function BusinessScopedPage({ page: Page }) {
   return <Page key={business} />
 }
 
-function WhatsAppLegacyRedirect() {
+// Old admin tabs (/hoy, /whatsapp) were removed; their bookmarks open the orders board.
+function OrdersRedirect() {
   const { business } = useParams()
-  return <Navigate to={`/admin/${business}/whatsapp`} replace />
+  return <Navigate to={`/admin/${business}/orders`} replace />
 }
 
-// Bare /admin → last-used business (or Magic Arte), WhatsApp feed.
+// Bare /admin → last-used business (or Magic Arte), orders board.
 function AdminIndexRedirect() {
   const savedSlug = localStorage.getItem('hq.currentBusinessSlug')
   const slug = savedSlug && savedSlug !== 'all' ? savedSlug : 'magicarte'
-  return <Navigate to={`/admin/${slug}/whatsapp`} replace />
+  return <Navigate to={`/admin/${slug}/orders`} replace />
 }
 
 initializeGoogleAnalytics()
@@ -114,8 +114,8 @@ export default function App() {
                 <Route path='/:business/colores' element={<PublicFilamentColors />} />
                 {/* Admin: the active business lives in the URL. */}
                 <Route path='/admin' element={<AdminIndexRedirect />} />
-                <Route path='/admin/:business/hoy' element={<WhatsAppLegacyRedirect />} />
-                <Route path='/admin/:business/whatsapp' element={<BusinessScopedPage page={WhatsAppFeed} />} />
+                <Route path='/admin/:business/hoy' element={<OrdersRedirect />} />
+                <Route path='/admin/:business/whatsapp' element={<OrdersRedirect />} />
                 <Route path='/admin/:business/orders' element={<BusinessOrders />} />
                 <Route path='/admin/:business/products' element={<BusinessProducts />} />
                 <Route path='/admin/:business/inventory' element={<BusinessScopedPage page={Inventory} />} />

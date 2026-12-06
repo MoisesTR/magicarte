@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { DESIGN_STATES, designState, designBadge, nextDesignState, designPayload, summarizeDesigns, matchesDesignFilter } from '../src/utils/orderDesign.js'
 import { readdir } from 'node:fs/promises'
-import { validateOrderDraft, buildOrderDraftRequest, validateOrderDraftInput } from '../api/_lib/orderDraftFromThread.js'
-import { createDraftSession, mergeDraftSession } from '../src/utils/orderDraftFromThread.js'
 
 const today = '2026-12-04'
 const order = (follow_up_reason, follow_up_date = null, status = 'confirmed') => ({ id: 'o', status, follow_up_reason, follow_up_date })
@@ -70,26 +68,6 @@ test('the design filter keeps only orders in that state', () => {
   assert.equal(matchesDesignFilter(order('design_todo'), 'all'), true)
   assert.equal(matchesDesignFilter(order('design_todo'), 'design_todo'), true)
   assert.equal(matchesDesignFilter(order('design_in_progress'), 'design_todo'), false)
-})
-
-const catalog = [{ id: 'adorno', name: 'Adorno', price: 200 }]
-const base = { customer_name: 'Ana', items: [{ product_id: 'adorno', product_name: 'Adorno', quantity: 1, unit_price: 200, description: '' }], delivery_method: 'pickup', delivery_address: null, recipient_name: null, deposit_amount: null, notes: null }
-
-test('the AI reports whether the chat leaves a design pending for the customer to approve', () => {
-  assert.equal(validateOrderDraft({ ...base, design_pending: true }, catalog).design_pending, true)
-  assert.equal(validateOrderDraft(base, catalog).design_pending, false)
-  assert.throws(() => validateOrderDraft({ ...base, design_pending: 'yes' }, catalog), e => e.status === 502)
-  const schema = buildOrderDraftRequest(validateOrderDraftInput({ thread: { conversation: 'Cliente: hola' }, catalog }), 'm', today).text.format.schema
-  assert.ok(schema.required.includes('design_pending'))
-})
-
-test('an imported chat with a pending design starts the order as "Diseño por hacer"', () => {
-  const item = { _key: 'k', product_id: null, product_query: '', product_name: '', product_description: '', quantity: 1, unit_price: 0, is_custom: false }
-  const form = { customer_name: '', delivery_method: 'pickup', delivery_address: '', recipient_name: '', notes: '', design_state: '', items: [item] }
-  assert.equal(mergeDraftSession(createDraftSession(form), { ...base, design_pending: true }, catalog).form.design_state, 'design_todo')
-  assert.equal(mergeDraftSession(createDraftSession(form), { ...base, design_pending: false }, catalog).form.design_state, '')
-  const plain = { customer_name: '', delivery_method: 'pickup', delivery_address: '', recipient_name: '', notes: '', items: [item] }
-  assert.equal('design_state' in mergeDraftSession(createDraftSession(plain), { ...base, design_pending: true }, catalog).form, false)
 })
 
 test('Orders shows the design state on cards, filters by it and saves it', async () => {

@@ -3,12 +3,6 @@ import { nicaraguaToday } from '../../utils/finance'
 import { replaceOrderItems } from '../../utils/orderItemsSave'
 import { resolveOrderClient } from '../../utils/orderClientLink'
 import { findClientByNormalizedPhone, findClientByExactName, createClientReturning } from '../../data/clients'
-import ThreadOrderDeliveryFields from '../../components/ThreadOrderDeliveryFields'
-import { threadOrderDeliveryFields } from '../../utils/orderDraftFromThread'
-import useThreadOrderDraft from '../../hooks/useThreadOrderDraft'
-import ThreadOrderDraftNotice from '../../components/ThreadOrderDraftNotice'
-import useThreadOrderImport from '../../hooks/useThreadOrderImport'
-import ThreadConversionNotice from '../../components/ThreadConversionNotice'
 import useOrderDeepLink from '../../hooks/useOrderDeepLink'
 import OrderItemOptions from '../../components/OrderItemOptions'
 import { catalogOrderItem, orderItemOptions, orderItemDetailLines } from '../../utils/productPresentations'
@@ -60,18 +54,15 @@ export default function HikariOrders() {
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
-  const [catalogBusinessId, setCatalogBusinessId] = useState(null)
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editingOrder, setEditingOrder] = useState(null)
-  const orderDraft = useThreadOrderDraft(initialForm, { businessId: currentBusinessId, products, catalogBusinessId, getSession: () => supabase.auth.getSession() })
-  const { formData, setFormData } = orderDraft
+  const [formData, setFormData] = useState(initialForm)
   const [saving, setSaving] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [payingOrderId, setPayingOrderId] = useState(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState('efectivo')
-  const threadImport = useThreadOrderImport((prefilled, thread) => { setEditingOrder(null); orderDraft.begin(prefilled, thread); setShowForm(true) }, currentBusinessId, Boolean(user && currentBusinessId))
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user: authUser } }) => {
@@ -89,7 +80,6 @@ export default function HikariOrders() {
         if (!active) return
         if (error) toast.error('Error al cargar productos: ' + error.message)
         setProducts(error ? [] : data || [])
-        setCatalogBusinessId(currentBusinessId)
       })
     }
     return () => { active = false }
@@ -105,24 +95,18 @@ export default function HikariOrders() {
   }
 
   const resetForm = () => {
-    threadImport.clearImport()
-    orderDraft.clear()
     setShowForm(false)
     setEditingOrder(null)
     setFormData(initialForm())
   }
 
   const openCreate = () => {
-    threadImport.clearImport()
-    orderDraft.clear()
     setEditingOrder(null)
     setFormData(initialForm())
     setShowForm(true)
   }
 
   const openEdit = (order) => {
-    threadImport.clearImport()
-    orderDraft.clear()
     setEditingOrder(order)
     setFormData({
       customer_name: order.customer_name || '',
@@ -180,8 +164,6 @@ export default function HikariOrders() {
       return
     }
 
-    const importedDelivery = orderDraft.isImported ? threadOrderDeliveryFields(formData) : {}
-    orderDraft.cancelPending()
     setSaving(true)
     try {
       let clientLinkFailed = false
@@ -214,7 +196,7 @@ export default function HikariOrders() {
         orderId = editingOrder.id
       } else {
         const { data, error } = await createOrder(
-          { ...orderData, priority: 'normal', is_gift: false, delivery_method: 'pickup', delivery_fee: 0, ...importedDelivery },
+          { ...orderData, priority: 'normal', is_gift: false, delivery_method: 'pickup', delivery_fee: 0 },
           currentBusinessId,
         )
         if (error) throw error
@@ -251,7 +233,6 @@ export default function HikariOrders() {
         toast.error('Pedido guardado, pero no se pudieron limpiar productos anteriores; revise el pedido.')
       }
 
-      if (!editingOrder) await threadImport.completeConversion(orderId)
       toast.success(editingOrder ? 'Pedido actualizado' : 'Pedido creado')
       if (clientLinkFailed) toast.error('Pedido guardado, pero no se pudo vincular el cliente.')
       resetForm()
@@ -320,7 +301,6 @@ export default function HikariOrders() {
 
   return (
     <div className='min-h-screen bg-gray-50 py-6'>
-      <ThreadConversionNotice conversion={threadImport} />
       <div className='max-w-4xl mx-auto px-4'>
         <div className='admin-page-header bg-white rounded-2xl shadow-soft p-4 sm:p-5 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'>
           <div>
@@ -457,8 +437,6 @@ export default function HikariOrders() {
             </div>
 
             <div className='admin-modal-body space-y-4 p-5'>
-              <ThreadOrderDraftNotice draft={orderDraft} />
-              {orderDraft.isImported && <ThreadOrderDeliveryFields form={formData} onChange={changes => setFormData(previous => ({ ...previous, ...changes }))} />}
                 <div className='space-y-3'>
                   <label className='block text-xs font-medium text-gray-500'>Teléfono<input type='tel' value={formData.customer_phone || ''} onChange={e => setFormData(p => ({ ...p, customer_phone:e.target.value }))} className='mt-1 min-h-10 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm' /></label>
                   <label className='block text-xs font-medium text-gray-500'>Notas<textarea value={formData.notes || ''} onChange={e => setFormData(p => ({ ...p, notes:e.target.value }))} className='mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm' rows={3} /></label>

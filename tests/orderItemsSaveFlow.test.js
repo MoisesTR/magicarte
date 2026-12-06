@@ -27,7 +27,9 @@ async function editor(file, { creating = false, insertError = null, deleteError 
     useEffect() {}, useMemo: fn => fn(), useRef: current => ({ current }),
     useState(initial) {
       const name = stateNames[cursor++]
-      const overrides = { user: { id: 'owner' }, checkingAuth: false, showForm: true, editingOrder: creating ? null : savedOrder, ...state }
+      // The order forms keep their fields in useState; a new quick engraving needs a client, note and total to save.
+      const newEngraving = creating ? { baseClientName: 'Ana', baseDescription: 'Personalizado', baseTotal: '100' } : {}
+      const overrides = { user: { id: 'owner' }, checkingAuth: false, showForm: true, editingOrder: creating ? null : savedOrder, formData: form, ...newEngraving, ...state }
       return [name in overrides ? overrides[name] : typeof initial === 'function' ? initial() : initial, () => {}]
     },
   }
@@ -43,8 +45,6 @@ async function editor(file, { creating = false, insertError = null, deleteError 
     if (name === 'react') return react
     if (name === 'react-hot-toast') return { __esModule: true, default: { error: message => calls.push(['toast', message]), success: message => calls.push(['success', message]) } }
     if (name === 'react-router-dom') return { useLocation: () => ({ pathname: '/admin/orders', search: '', hash: '' }), useNavigate: () => () => {} }
-    if (name.endsWith('/useThreadOrderDraft')) return { __esModule: true, default: () => ({ formData: form, setFormData() {}, clear() {}, cancelPending() {}, isImported: false, status: 'idle' }) }
-    if (name.endsWith('/useThreadOrderImport')) return { __esModule: true, default: () => ({ clearImport() {}, completeConversion: async id => calls.push(['conversion', id]) }) }
     if (name.endsWith('/useOrderCostQuotes')) return { __esModule: true, default: () => ({ data: {}, isFetching: false, error: null }) }
     if (name.endsWith('/useOrderDeepLink')) return { __esModule: true, default() {} }
     if (name.endsWith('/useBoardTouchDrag')) return { __esModule: true, default: () => ({ nativeDrag: true, draggingId: null, hoverStatus: null, ghost: null, cardTouchProps: () => ({}), consumeClick: () => false }) }
@@ -56,7 +56,7 @@ async function editor(file, { creating = false, insertError = null, deleteError 
     if (name.includes('/components/') || name.startsWith('./')) return { __esModule: true, default: () => null }
     return require(name)
   }, module, module.exports, { getItem: () => null })
-  const props = { businessId: 2, editingOrder: creating ? null : savedOrder, initialThreadForm: creating ? form : null, onSaved: () => calls.push(['refresh']), onClose: () => calls.push(['close']) }
+  const props = { businessId: 2, editingOrder: creating ? null : savedOrder, onSaved: () => calls.push(['refresh']), onClose: () => calls.push(['close']) }
   const tree = file.includes('QuickEngraving') ? module.exports.default(props) : module.exports.default()
   await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {} })
   await new Promise(resolve => setImmediate(resolve))

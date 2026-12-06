@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import * as finance from '../src/utils/finance.js'
-import { managuaDay } from '../src/utils/whatsappFeed.js'
 
 for (const [instant, expected] of [
   ['2026-11-20T17:59:00-06:00', '2026-11-20'],
@@ -11,7 +10,6 @@ for (const [instant, expected] of [
   ['2026-11-30T18:00:00-06:00', '2026-11-30'],
 ]) test(`Nicaragua calendar day at ${instant}`, () => {
   assert.equal(finance.nicaraguaToday(new Date(instant)), expected)
-  assert.equal(managuaDay(instant), expected)
 })
 
 test('Managua today/week stays Monday–Sunday at UTC midnight, regardless of host timezone', () => {
