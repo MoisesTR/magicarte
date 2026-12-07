@@ -66,6 +66,7 @@ async function page(file, initial, { failCreateOnce = false, failClientLink = fa
     if (name.endsWith('/orderDesign')) return require('../src/utils/orderDesign.js')
     if (name.endsWith('/autoRefresh')) return require('../src/utils/autoRefresh.js')
     if (name.endsWith('/orderNotes')) return require('../src/utils/orderNotes.js')
+    if (name.endsWith('/deliveryTag')) return require('../src/utils/deliveryTag.js')
     if (name.includes('/components/')) return { __esModule: true, default: props => props.children || null }
     return require(name)
   }, module, module.exports, { getItem: () => null })

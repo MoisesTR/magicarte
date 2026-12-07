@@ -12,6 +12,9 @@ import OrderDesignBadge from '../components/OrderDesignBadge'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
 import ProductionChecklist from '../components/ProductionChecklist'
+import DeliveryTag from '../components/DeliveryTag'
+import DeliverySummary from '../components/DeliverySummary'
+import { deliveryTag } from '../utils/deliveryTag'
 import { orderNoteFields } from '../utils/orderNotes'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -81,6 +84,7 @@ export default function Orders() {
     }
   })
   const [selectedPieceKey, setSelectedPieceKey] = useState(null)
+  const [readyDeliveryKey, setReadyDeliveryKey] = useState(null)
   const togglePiecesToProduce = () => {
     const next = !showPiecesToProduce
     setShowPiecesToProduce(next)
@@ -1492,7 +1496,7 @@ export default function Orders() {
                   { key: 'in_progress', label: 'En Proceso',          dot: 'bg-purple-400', headerBg: 'bg-purple-50',  textColor: 'text-purple-800', border: 'border-purple-100', badgeBg: 'bg-purple-100' },
                   { key: 'ready',       label: 'Listo para Entregar', dot: 'bg-teal-400',   headerBg: 'bg-teal-50',    textColor: 'text-teal-800',   border: 'border-teal-100',   badgeBg: 'bg-teal-100'   }
                 ].map(col => {
-                  const colOrders = filteredOrders
+                  const colOrdersAll = filteredOrders
                     .filter(o => o.status === col.key && (!selectedPieceKey || orderHasPieceKey(o, selectedPieceKey)))
                     .sort((a, b) => {
                       const priorityOrder = { urgent: 0, normal: 1, low: 2 }
@@ -1502,15 +1506,21 @@ export default function Orders() {
                       if (!b.estimated_delivery_date) return -1
                       return new Date(a.estimated_delivery_date) - new Date(b.estimated_delivery_date)
                     })
+                  const colOrders = col.key === 'ready' && readyDeliveryKey ? colOrdersAll.filter(o => deliveryTag(o).key === readyDeliveryKey) : colOrdersAll
 
                   return (
                     <div key={col.key} className='flex flex-col rounded-xl border border-gray-200 overflow-hidden'>
-                      <div className={`${col.headerBg} border-b ${col.border} px-3 py-2.5 flex items-center justify-between`}>
-                        <div className='flex items-center gap-2'>
-                          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${col.dot}`} />
-                          <span className={`font-semibold text-sm ${col.textColor}`}>{col.label}</span>
+                      <div className={`${col.headerBg} border-b ${col.border} px-3 py-2.5`}>
+                        <div className='flex items-center justify-between'>
+                          <div className='flex items-center gap-2'>
+                            <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${col.dot}`} />
+                            <span className={`font-semibold text-sm ${col.textColor}`}>{col.label}</span>
+                          </div>
+                          <span className={`${col.badgeBg} ${col.textColor} px-2 py-0.5 rounded-full text-xs font-bold`}>{colOrdersAll.length}</span>
                         </div>
-                        <span className={`${col.badgeBg} ${col.textColor} px-2 py-0.5 rounded-full text-xs font-bold`}>{colOrders.length}</span>
+                        {col.key === 'ready' && (
+                          <DeliverySummary orders={colOrdersAll} selected={readyDeliveryKey} onSelect={setReadyDeliveryKey} />
+                        )}
                       </div>
                       <div
                         data-board-status={col.key}
@@ -1552,6 +1562,7 @@ export default function Orders() {
                                 <span className='mx-1'>·</span>
                                 <span className='font-medium text-gray-600'>{moneyNIO(parseFloat(order.total_amount))}</span>
                               </div>
+                              <DeliveryTag order={order} />
                               {designState(order) && (
                                 <div className='mb-2'>
                                   <OrderDesignBadge order={order} onAdvance={updateOrderDesign} compact />

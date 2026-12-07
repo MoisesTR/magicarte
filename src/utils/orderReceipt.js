@@ -1,13 +1,9 @@
 // Customer-facing order receipt: one image that reads as a pending order before
 // the deposit and as a payment receipt afterwards, ready to send by WhatsApp.
 import { getOrderChargeTotal, getPaymentSummary } from './orderPayments.js'
+import { pickupPointOf } from './deliveryTag.js'
 
 const PAYMENT_METHODS = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta' }
-// Pickup point named on the order (written in its address field), if any.
-const PICKUP_POINTS = [
-  { pattern: /puente\s+(el\s+)?ed[eé]n|\bed[eé]n\b/i, name: 'Puente El Edén' },
-  { pattern: /campo\s+bruce/i, name: 'Campo Bruce' },
-]
 const STAGES = {
   pending: { title: 'Pedido', label: 'Pendiente de anticipo' },
   deposit: { title: 'Comprobante', label: 'Anticipo recibido' },
@@ -29,8 +25,8 @@ function deliveryOf(order) {
   const address = String(order.delivery_address || '').trim()
   if (order.delivery_method !== 'delivery') {
     // "pickup" is the order form's default, so without a named point nothing was agreed yet.
-    const point = PICKUP_POINTS.find(({ pattern }) => pattern.test(address))
-    return { label: point ? `Retiro en ${point.name}` : 'Entrega por confirmar', detail: null, date: order.estimated_delivery_date || null }
+    const point = pickupPointOf(address)
+    return { label: point ? `Retiro en ${point}` : 'Entrega por confirmar', detail: null, date: order.estimated_delivery_date || null }
   }
   if (/cargo\s*trans/i.test(address)) {
     return { label: 'Envío por CargoTrans', detail: address, date: order.estimated_delivery_date || null }
