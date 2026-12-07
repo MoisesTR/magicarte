@@ -1,20 +1,15 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { moneyNIO } from '../utils/finance'
-import { drawReceipt, orderReceipt, shareReceiptImage } from '../utils/orderReceipt'
+import { downloadReceiptImage, drawReceipt, orderReceipt } from '../utils/orderReceipt'
 import { localPhoneDisplay } from '../utils/contactPhone'
 import { MAGIC_ARTE } from '../utils/constants'
 
-const RESULT_MESSAGES = {
-  shared: 'Comprobante listo para enviar',
-  downloaded: 'Comprobante descargado: arrástrelo al chat de WhatsApp',
-}
-
-/** Builds the order's receipt image and opens the share sheet (or downloads it on desktop). */
+/** Builds the order's receipt image and downloads it. */
 export default function OrderReceiptButton({ order }) {
   const [busy, setBusy] = useState(false)
 
-  const share = async () => {
+  const download = async () => {
     if (busy) return
     setBusy(true)
     try {
@@ -26,8 +21,8 @@ export default function OrderReceiptButton({ order }) {
       })
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
       if (!blob) throw new Error('No se pudo crear la imagen')
-      const result = await shareReceiptImage(blob, `Comprobante-${order.order_number}.png`)
-      if (RESULT_MESSAGES[result]) toast.success(RESULT_MESSAGES[result])
+      await downloadReceiptImage(blob, `Comprobante-${order.order_number}.png`)
+      toast.success('Comprobante descargado')
     } catch (error) {
       toast.error(`No se pudo generar el comprobante: ${error.message}`)
     } finally {
@@ -38,10 +33,10 @@ export default function OrderReceiptButton({ order }) {
   return (
     <button
       type='button'
-      onClick={share}
+      onClick={download}
       disabled={busy}
-      aria-label='Comprobante para WhatsApp'
-      title='Comprobante para WhatsApp'
+      aria-label='Descargar comprobante'
+      title='Descargar comprobante'
       className='inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold border border-emerald-200 text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 disabled:opacity-60 transition-colors'
     >
       <svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>

@@ -229,18 +229,8 @@ export async function drawReceipt(canvas, receipt, money, { logoUrl, business = 
   return canvas
 }
 
-/** Hand the image to the phone's share sheet (WhatsApp), or download it on desktop. */
-export async function shareReceiptImage(blob, filename, environment = globalThis) {
-  const { navigator, File } = environment
-  const file = File ? new File([blob], filename, { type: 'image/png' }) : null
-  if (file && navigator?.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: filename })
-      return 'shared'
-    } catch (error) {
-      if (error?.name === 'AbortError') return 'cancelled'
-    }
-  }
+/** Save the receipt image to the device so it can be attached in WhatsApp. */
+export async function downloadReceiptImage(blob, filename, environment = globalThis) {
   const url = environment.URL.createObjectURL(blob)
   const link = environment.document.createElement('a')
   link.href = url

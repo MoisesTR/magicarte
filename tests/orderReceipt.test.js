@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { orderReceipt, receiptRows, shareReceiptImage } from '../src/utils/orderReceipt.js'
+import { downloadReceiptImage, orderReceipt, receiptRows } from '../src/utils/orderReceipt.js'
 
 const baseOrder = {
   order_number: 136,
@@ -133,30 +133,12 @@ test('a pending order shows the deposit to pay instead of a balance', () => {
   assert.ok(!rows.some(row => row.startsWith('Saldo pendiente')))
 })
 
-test('sharing uses the phone share sheet when it accepts image files', async () => {
+test('the receipt image is always downloaded, never sent to the share sheet', async () => {
+  const clicked = []
   const shared = []
   const environment = {
-    File: class { constructor(parts, name, options) { Object.assign(this, { parts, name, options }) } },
-    navigator: { canShare: () => true, share: async (data) => { shared.push(data) } },
-  }
-  const result = await shareReceiptImage('blob', 'Comprobante-136.png', environment)
-  assert.equal(result, 'shared')
-  assert.equal(shared[0].files[0].name, 'Comprobante-136.png')
-  assert.equal(shared[0].files[0].options.type, 'image/png')
-})
-
-test('closing the share sheet is not treated as an error', async () => {
-  const environment = {
     File: class {},
-    navigator: { canShare: () => true, share: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }) } },
-  }
-  assert.equal(await shareReceiptImage('blob', 'a.png', environment), 'cancelled')
-})
-
-test('without a share sheet the image is downloaded', async () => {
-  const clicked = []
-  const environment = {
-    navigator: {},
+    navigator: { canShare: () => true, share: async (data) => { shared.push(data) } },
     URL: { createObjectURL: () => 'blob:url', revokeObjectURL: () => {} },
     document: {
       body: { appendChild() {}, removeChild() {} },
@@ -164,8 +146,9 @@ test('without a share sheet the image is downloaded', async () => {
     },
     setTimeout: (fn) => fn(),
   }
-  assert.equal(await shareReceiptImage('blob', 'Comprobante-136.png', environment), 'downloaded')
+  assert.equal(await downloadReceiptImage('blob', 'Comprobante-136.png', environment), 'downloaded')
   assert.deepEqual(clicked, [{ href: 'blob:url', download: 'Comprobante-136.png' }])
+  assert.equal(shared.length, 0)
 })
 
 test('while money is owed the receipt says the rest is paid once the order is ready', () => {
