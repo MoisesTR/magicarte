@@ -1572,8 +1572,11 @@ export default function Orders() {
                                 ))}
 
                                 {countdown && (
-                                  <span title={`Entrega: ${longDateLabel(order.estimated_delivery_date)}`} className={`px-2 py-0.5 rounded-lg text-xs font-bold cursor-help ${countdown.color}`}>
+                                  <span className={`group relative px-2 py-0.5 rounded-lg text-xs font-bold ${countdown.color}`}>
                                     {countdown.text}
+                                    <span role='tooltip' className='pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block'>
+                                      Entrega: {longDateLabel(order.estimated_delivery_date)}
+                                    </span>
                                   </span>
                                 )}
                               </div>

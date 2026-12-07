@@ -9,9 +9,12 @@ test('a delivery date reads as the full weekday and date', () => {
   assert.equal(longDateLabel(null), '')
 })
 
-test('hovering the board countdown or date shows the exact delivery day', async () => {
+test('hovering the board countdown shows the exact delivery day right away', async () => {
   const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
-  assert.match(source, /title=\{`Entrega: \$\{longDateLabel\(order\.estimated_delivery_date\)\}`\}[^>]*>\s*\{countdown\.text\}/)
+  const countdown = source.slice(source.indexOf('{countdown.text}') - 600, source.indexOf('{countdown.text}') + 600)
+  assert.match(countdown, /className=\{`group relative/)
+  assert.match(countdown, /role='tooltip'[^>]*group-hover:block[^>]*>\s*Entrega: \{longDateLabel\(order\.estimated_delivery_date\)\}/)
+  assert.doesNotMatch(countdown, /cursor-help/)
 })
 
 test('the admin menu lists Pedidos, Finanzas, Productos, Inventario, Clientes and Notas in that order', async () => {
