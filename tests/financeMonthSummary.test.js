@@ -42,12 +42,14 @@ test('month orders summary covers billable non-gift orders dated in the month', 
     count: 3,
     productTotal: 1000,
     deliveryTotal: 130,
+    productPaid: 600,
+    productPending: 400,
   })
 })
 
 test('month orders summary is empty for a month without orders', () => {
   assert.deepEqual(summarizeMonthOrders([], '2026-12'), {
-    totalCharged: 0, totalPaid: 0, pending: 0, count: 0, productTotal: 0, deliveryTotal: 0,
+    totalCharged: 0, totalPaid: 0, pending: 0, count: 0, productTotal: 0, deliveryTotal: 0, productPaid: 0, productPending: 0,
   })
 })
 
@@ -59,4 +61,15 @@ test('month product and delivery totals keep cents exact', () => {
   const { productTotal, deliveryTotal } = summarizeMonthOrders(orders, '2026-11')
   assert.equal(productTotal, 0.3)
   assert.equal(deliveryTotal, 0.3)
+})
+
+test('payments cover the product before the delivery fee', () => {
+  const orders = [
+    { status: 'confirmed', order_date: '2026-12-01', total_amount: 500, delivery_fee: 100, order_payments: [{ amount: 550 }] },
+    { status: 'confirmed', order_date: '2026-12-02', total_amount: 0.3, delivery_fee: 0.1, order_payments: [{ amount: 0.1 }, { amount: 0.1 }] },
+  ]
+  const { productTotal, productPaid, productPending } = summarizeMonthOrders(orders, '2026-12')
+  assert.equal(productTotal, 500.3)
+  assert.equal(productPaid, 500.2)
+  assert.equal(productPending, 0.1)
 })

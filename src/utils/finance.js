@@ -85,16 +85,25 @@ export function deliveryShareOfPayments(payments = []) {
 
 /**
  * Billable, non-gift orders dated in a 'YYYY-MM' month: product and delivery
- * totals kept apart, plus paid and pending amounts of the full customer charge.
+ * totals kept apart, paid and pending amounts of the full customer charge, and
+ * the product-only paid and pending amounts (payments cover the product first).
  */
 export function summarizeMonthOrders(orders = [], month) {
   const monthOrders = orders.filter(order =>
     !order.is_gift && isBillableOrder(order) && String(order.order_date || '').slice(0, 7) === month)
   const sumCents = (field) => monthOrders.reduce((sum, order) => sum + cents(order[field]), 0) / 100
+  let productPaidCents = 0
+  for (const order of monthOrders) {
+    const { paid } = getPaymentSummary(order.order_payments, getOrderChargeTotal(order))
+    productPaidCents += Math.min(cents(paid), cents(order.total_amount))
+  }
+  const productTotal = sumCents('total_amount')
   return {
     ...summarizeReceivables(monthOrders),
-    productTotal: sumCents('total_amount'),
+    productTotal,
     deliveryTotal: sumCents('delivery_fee'),
+    productPaid: productPaidCents / 100,
+    productPending: (cents(productTotal) - productPaidCents) / 100,
   }
 }
 
@@ -148,7 +157,7 @@ export function dailySales(orders = [], month) {
     if (date.slice(0, 7) !== month) continue
     const row = days[Number(date.slice(8)) - 1]
     if (!row) continue
-    row.total = (cents(row.total) + cents(getOrderChargeTotal(order))) / 100
+    row.total = (cents(row.total) + cents(order.total_amount)) / 100
     row.count += 1
   }
   return days

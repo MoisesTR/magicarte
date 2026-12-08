@@ -337,20 +337,20 @@ export default function Finances() {
               <div className='bg-white rounded-2xl shadow-soft p-5'>
                 <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>
                   🛍️ Ventas de {monthLabel(selectedMonth)}
-                  <InfoTip label='Ventas' text='El total de los pedidos con fecha en este mes, estén pagados o no. «Falta cobrar» es lo que esos clientes todavía deben.' />
+                  <InfoTip label='Ventas' text='El total de los pedidos con fecha en este mes, sin el delivery, estén pagados o no. «Falta cobrar» es lo que esos clientes todavía deben de los productos.' />
                 </p>
-                <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.totalCharged)}</p>
+                <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.productTotal)}</p>
                 <p className='text-xs text-gray-500 mt-0.5'>
                   ¿Cuánto vendió este mes? · {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''}
                 </p>
                 <div className='mt-4 space-y-1.5 text-sm'>
                   <div className='flex justify-between gap-3'>
                     <span className='text-gray-500'>Ya cobrado</span>
-                    <span className='font-semibold text-emerald-700 tabular-nums'>{money(monthOrders.totalPaid)}</span>
+                    <span className='font-semibold text-emerald-700 tabular-nums'>{money(monthOrders.productPaid)}</span>
                   </div>
                   <div className='flex justify-between gap-3'>
                     <span className='text-gray-500'>Falta cobrar</span>
-                    <span className={`font-semibold tabular-nums ${monthOrders.pending > 0 ? 'text-red-600' : 'text-gray-400'}`}>{money(monthOrders.pending)}</span>
+                    <span className={`font-semibold tabular-nums ${monthOrders.productPending > 0 ? 'text-red-600' : 'text-gray-400'}`}>{money(monthOrders.productPending)}</span>
                   </div>
                 </div>
               </div>

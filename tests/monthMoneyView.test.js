@@ -61,3 +61,10 @@ test('the cash card shows one line about older orders instead of repeating what 
   assert.match(page, /Incluye /)
   assert.match(page, /saldos de pedidos de/)
 })
+
+test('the month sales card leaves delivery out of sales, collected and owed', async () => {
+  const page = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
+  for (const field of ['productTotal', 'productPaid', 'productPending']) assert.match(page, new RegExp(`monthOrders\\.${field}`))
+  assert.doesNotMatch(page, /monthOrders\.(totalCharged|totalPaid|pending)\b/)
+  assert.match(page, /sin el delivery/)
+})
