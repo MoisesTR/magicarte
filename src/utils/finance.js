@@ -112,6 +112,12 @@ export function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
 }
 
+/** Short day/month/year of a timestamp in Nicaragua time, regardless of the device time zone; '' when empty. */
+export function nicaraguaDateLabel(timestamp) {
+  if (!timestamp) return ''
+  return new Date(timestamp).toLocaleDateString('es-NI', { timeZone: TZ })
+}
+
 /** Approximate whole-dollar reading of a córdoba amount at the fixed exchange rate. */
 export function usdFromNIO(value) {
   const dollars = Math.round((Number(value) || 0) / FIXED_EXCHANGE_RATE_TO_NIO)

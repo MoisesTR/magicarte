@@ -1,5 +1,5 @@
 import { normalizePhone } from '../utils/phone'
-import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, longDateLabel, moneyNIO } from '../utils/finance'
+import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, longDateLabel, moneyNIO, nicaraguaDateLabel } from '../utils/finance'
 import { replaceOrderItems } from '../utils/orderItemsSave'
 import { resolveOrderClient, phoneToLearn } from '../utils/orderClientLink'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
@@ -1684,7 +1684,7 @@ export default function Orders() {
                             Comisión: − {moneyNIO(paySummary.commission)} · Neto: <span className='font-semibold text-[#51c879]'>{moneyNIO(paySummary.net)}</span>
                           </p>
                         )}
-                        <p className='text-sm text-gray-500 mt-1'>{new Date(order.created_at).toLocaleDateString('es-NI')}</p>
+                        <p className='text-sm text-gray-500 mt-1'>Registrado: {nicaraguaDateLabel(order.created_at)}</p>
                         {order.estimated_delivery_date && (
                           <div className='mt-1'>
                             <p className='text-sm text-gray-600'>
