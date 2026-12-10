@@ -4,13 +4,11 @@ import { useBusiness } from '../context/BusinessContext'
 import { createMachine, deleteMachine, fetchBusinessMachines, updateMachine } from '../data/machines'
 import { fetchPaymentAmounts } from '../data/payments'
 import { FIXED_EXCHANGE_RATE_TO_NIO, amountInNio, daysBetween, moneyNIO, nicaraguaDay, nicaraguaToday, summarisePayments } from '../utils/finance'
-import { combineMachineGoals, parseStoredMachineSelection } from '../utils/machineGoals'
+import { combineMachineGoals, monthRange, parseStoredMachineSelection } from '../utils/machineGoals'
 
 const formInitial = { name: '', monthly_amount: '', amount_currency: 'NIO', cycle_day: '1', notes: '', is_active: true, shared_with: [] }
 
 const storageKey = (businessId) => `machine-goal:${businessId}`
-
-const toIsoDay = (date) => date.toISOString().slice(0, 10)
 
 /** The businesses a machine is linked to, as {id, name, slug} rows. */
 const linkedBusinessesOf = (machine) => (machine.business_machine_links || []).map((link) => link.businesses).filter(Boolean)
@@ -21,29 +19,15 @@ const joinNames = (list) => {
   return `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`
 }
 
-/**
- * The billing cycle containing today, shifted by `offset` cycles.
- * A cycle_day of 4 yields "4 sep → 3 oct"; the cycle that contains today only
- * starts this month once the roll-over day has already passed.
- */
-function cycleRange(cycleDay, offset, today) {
-  const [year, month, day] = today.split('-').map(Number)
-  const startMonth = month - 1 + (day >= cycleDay ? 0 : -1) + offset
-  return {
-    start: toIsoDay(new Date(Date.UTC(year, startMonth, cycleDay))),
-    end: toIsoDay(new Date(Date.UTC(year, startMonth + 1, cycleDay - 1))),
-  }
-}
-
-const dayLabel = (iso) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('es-NI', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const monthTitle = (month) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('es-NI', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 export default function MachineGoals({ businessId }) {
   const { businesses } = useBusiness()
   const [machines, setMachines] = useState([])
   const [loading, setLoading] = useState(false)
   const [selectedIds, setSelectedIds] = useState([])
-  const [cycleOffset, setCycleOffset] = useState(0)
+  const [monthOffset, setMonthOffset] = useState(0)
   const [showManager, setShowManager] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(formInitial)
@@ -52,7 +36,7 @@ export default function MachineGoals({ businessId }) {
 
   useEffect(() => {
     setSelectedIds([])
-    setCycleOffset(0)
+    setMonthOffset(0)
     setShowManager(false)
     if (businessId != null) loadMachines()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +61,7 @@ export default function MachineGoals({ businessId }) {
 
   const saveSelection = (ids) => {
     setSelectedIds(ids)
-    setCycleOffset(0)
+    setMonthOffset(0)
     try {
       if (ids.length) localStorage.setItem(storageKey(businessId), JSON.stringify(ids))
       else localStorage.removeItem(storageKey(businessId))
@@ -119,7 +103,7 @@ export default function MachineGoals({ businessId }) {
   const goal = useMemo(() => {
     if (!selected) return null
     const today = nicaraguaToday()
-    const { start, end } = cycleRange(selected.cycleDay, cycleOffset, today)
+    const { month, start, end } = monthRange(monthOffset, today)
     const { net } = summarisePayments(
       payments.filter((p) => {
         const day = nicaraguaDay(p.paid_at)
@@ -132,6 +116,7 @@ export default function MachineGoals({ businessId }) {
     const daysLeft = Math.max(0, daysBetween(today, end) + 1)
     const isClosed = today > end
     return {
+      month,
       start,
       end,
       net,
@@ -142,7 +127,7 @@ export default function MachineGoals({ businessId }) {
       pct: target > 0 ? Math.min(100, (net / target) * 100) : 0,
       perDay: daysLeft > 0 ? missing / daysLeft : 0,
     }
-  }, [selected, cycleOffset, payments])
+  }, [selected, monthOffset, payments])
 
   const openForm = (machine) => {
     setEditing(machine)
@@ -249,31 +234,31 @@ export default function MachineGoals({ businessId }) {
 
       {machines.length === 0 ? (
         <p className='text-sm text-gray-400 text-center py-6'>
-          Todavía no ha registrado máquinas. Agregue una para seguir cuánto falta para pagarla este ciclo.
+          Todavía no ha registrado máquinas. Agregue una para seguir cuánto falta para pagarla este mes.
         </p>
       ) : !selected ? (
         <p className='text-sm text-gray-400 text-center py-6'>
-          Marque una o más máquinas para ver cuánto le falta vender en su ciclo.
+          Marque una o más máquinas para ver cuánto le falta vender este mes.
         </p>
       ) : (
         <>
           <div className='flex items-center justify-between gap-3 mb-1'>
             <button
-              onClick={() => setCycleOffset((offset) => offset - 1)}
+              onClick={() => setMonthOffset((offset) => offset - 1)}
               className='text-gray-400 hover:text-[#51c879] px-2 py-1 rounded-lg hover:bg-gray-50 transition-colors'
-              aria-label='Ciclo anterior'
+              aria-label='Mes anterior'
             >
               ‹
             </button>
-            <p className='text-sm font-semibold text-gray-700'>
-              {dayLabel(goal.start)} → {dayLabel(goal.end)}
-              {goal.isClosed && <span className='ml-2 text-xs font-normal text-gray-400'>ciclo cerrado</span>}
+            <p className='text-sm font-semibold text-gray-700 first-letter:uppercase'>
+              {monthTitle(goal.month)}
+              {goal.isClosed && <span className='ml-2 text-xs font-normal text-gray-400'>mes cerrado</span>}
             </p>
             <button
-              onClick={() => setCycleOffset((offset) => Math.min(0, offset + 1))}
-              disabled={cycleOffset >= 0}
+              onClick={() => setMonthOffset((offset) => Math.min(0, offset + 1))}
+              disabled={monthOffset >= 0}
               className='text-gray-400 hover:text-[#51c879] px-2 py-1 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-30 disabled:hover:bg-transparent'
-              aria-label='Ciclo siguiente'
+              aria-label='Mes siguiente'
             >
               ›
             </button>
@@ -283,15 +268,9 @@ export default function MachineGoals({ businessId }) {
             <p className='text-center text-xs text-violet-500 mb-3'>Compartida con {otherLinkedNames}</p>
           )}
 
-          {selected.mixedCycleDays && (
-            <p className='text-center text-xs text-amber-600 mb-3'>
-              Las máquinas marcadas tienen días de corte distintos; se usa el día {selected.cycleDay} de {selected.machines[0].name}.
-            </p>
-          )}
-
           <div className='grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3'>
             <div className='bg-gradient-to-br from-slate-50 to-slate-100 p-4 rounded-xl'>
-              <p className='text-xs text-gray-500 font-medium mb-1'>Meta del ciclo</p>
+              <p className='text-xs text-gray-500 font-medium mb-1'>Meta del mes</p>
               <p className='text-xl font-bold text-gray-900'>{moneyNIO(goal.target)}</p>
               {selected.machines.length > 1 && (
                 <p className='text-[11px] text-gray-400 mt-0.5'>
@@ -300,7 +279,7 @@ export default function MachineGoals({ businessId }) {
               )}
             </div>
             <div className='bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-xl'>
-              <p className='text-xs text-emerald-600 font-medium mb-1'>Neto en el ciclo</p>
+              <p className='text-xs text-emerald-600 font-medium mb-1'>Neto en el mes</p>
               <p className='text-xl font-bold text-emerald-900'>{moneyNIO(goal.net)}</p>
               <p className='text-[11px] text-emerald-500 mt-0.5'>{goal.pct.toFixed(0)}% de la meta</p>
             </div>
@@ -321,7 +300,7 @@ export default function MachineGoals({ businessId }) {
                 {goal.missing <= 0.009
                   ? 'De sobra sobre la meta'
                   : goal.isClosed
-                    ? 'El ciclo cerró sin cubrirse'
+                    ? 'El mes cerró sin cubrirse'
                     : `${goal.daysLeft} día${goal.daysLeft !== 1 ? 's' : ''} · ${moneyNIO(goal.perDay)}/día`}
               </p>
             </div>
@@ -335,8 +314,8 @@ export default function MachineGoals({ businessId }) {
           </div>
           <p className='text-[11px] text-gray-400 mt-2'>
             {otherLinkedNames
-              ? `Cuenta el neto recibido combinado de ${businesses.find((b) => b.id === businessId)?.name || 'este negocio'} y ${otherLinkedNames} (pagos del ciclo menos comisión de tarjeta).`
-              : 'Cuenta el neto recibido (pagos del ciclo menos comisión de tarjeta).'}
+              ? `Cuenta el neto recibido combinado de ${businesses.find((b) => b.id === businessId)?.name || 'este negocio'} y ${otherLinkedNames} (pagos del mes menos comisión de tarjeta).`
+              : 'Cuenta el neto recibido (pagos del mes menos comisión de tarjeta).'}
           </p>
         </>
       )}
@@ -403,7 +382,7 @@ function MachineManager({ machines, editing, form, saving, businesses, businessI
                       {!machine.is_active && <span className='ml-2 text-xs font-normal text-gray-400'>inactiva</span>}
                     </p>
                     <p className='text-xs text-gray-400'>
-                      {moneyNIO(machine.monthly_amount)} · ciclo del {machine.cycle_day}
+                      {moneyNIO(machine.monthly_amount)} al mes
                       {sharedNames && ` · compartida con ${sharedNames}`}
                     </p>
                   </div>
@@ -435,7 +414,7 @@ function MachineManager({ machines, editing, form, saving, businesses, businessI
             placeholder='Nombre (ej. Impresora 3D)'
             className='w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
           />
-          <div className='grid grid-cols-2 gap-3'>
+          <div className='grid grid-cols-1 gap-3'>
             <label className='block'>
               <span className='text-xs text-gray-500'>Monto mensual</span>
               <div className='mt-1 flex gap-1.5'>
@@ -462,20 +441,6 @@ function MachineManager({ machines, editing, form, saving, businesses, businessI
                   = {moneyNIO(amountInNio(form.monthly_amount, 'USD'))} · tasa {FIXED_EXCHANGE_RATE_TO_NIO}
                 </span>
               )}
-            </label>
-            <label className='block'>
-              <span className='text-xs text-gray-500'>Día de corte</span>
-              <select
-                value={form.cycle_day}
-                onChange={field('cycle_day')}
-                className='mt-1 w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:ring-2 focus:ring-[#51c879] focus:border-transparent'
-              >
-                {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
-                  <option key={day} value={day}>
-                    {day}
-                  </option>
-                ))}
-              </select>
             </label>
           </div>
 

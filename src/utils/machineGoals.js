@@ -16,14 +16,20 @@ export function combineMachineGoals(machines = [], selectedIds = []) {
     }
   }
 
-  const cycleDay = selected[0].cycle_day
   return {
     machines: selected,
     target: selected.reduce((sum, machine) => sum + toCents(machine.monthly_amount), 0) / 100,
-    cycleDay,
-    mixedCycleDays: selected.some((machine) => machine.cycle_day !== cycleDay),
     businesses: [...businesses.values()],
   }
+}
+
+/** The calendar month containing `today` ('YYYY-MM-DD'), shifted by `offset` months. */
+export function monthRange(offset, today) {
+  const [year, month] = today.split('-').map(Number)
+  const first = new Date(Date.UTC(year, month - 1 + offset, 1))
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0))
+  const iso = (date) => date.toISOString().slice(0, 10)
+  return { month: iso(first).slice(0, 7), start: iso(first), end: iso(last) }
 }
 
 /** Restore a saved selection (a JSON list, or the earlier single id), keeping only existing machines. */
