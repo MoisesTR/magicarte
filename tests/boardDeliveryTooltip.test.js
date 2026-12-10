@@ -33,3 +33,10 @@ test('the admin menu lists Pedidos, Finanzas, Productos, Inventario, Clientes an
   const labels = [...source.matchAll(/\{ tab: '[a-z]+', label: '([^']+)'/g)].map(match => match[1])
   assert.deepEqual(labels, ['Pedidos', 'Finanzas', 'Productos', 'Inventario', 'Clientes', 'Notas'])
 })
+
+test('the orders page drops the management header and stat tiles but keeps the design filter chips', async () => {
+  const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /Gestión de Pedidos/)
+  assert.doesNotMatch(source, /\{stats\.(total|pending|in_progress|completed)\}/)
+  assert.match(source, /setFilterDesign\(filterDesign === chip\.key \? 'all' : chip\.key\)/)
+})

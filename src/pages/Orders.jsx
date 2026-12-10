@@ -1095,12 +1095,6 @@ export default function Orders() {
     return counts
   })()
 
-	  const stats = {
-    total: filteredOrders.length,
-    pending: filteredOrders.filter(o => o.status === 'pending').length,
-    in_progress: filteredOrders.filter(o => o.status === 'in_progress').length,
-    completed: filteredOrders.filter(o => o.status === 'completed').length,
-  }
   // Counted over every loaded order so the chips stay useful whatever list filter is on.
   const designCounts = summarizeDesigns(orders)
 
@@ -1131,58 +1125,28 @@ export default function Orders() {
   return (
     <div className='min-h-screen bg-gray-50 py-6'>
       <div className='max-w-7xl mx-auto px-4'>
-        {/* Header */}
-        <div className='admin-page-header bg-white rounded-2xl shadow-soft p-4 sm:p-5 mb-5'>
-          <div className='flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4'>
-            <div>
-              <h1 className='text-xl font-bold text-gray-800'>Gestión de Pedidos</h1>
-              <p className='text-xs text-gray-400 mt-0.5'>{currentBusiness?.name} · {user.email}</p>
-            </div>
+        {/* Diseños pendientes: toque para filtrar, toque de nuevo para ver todo */}
+        {(designCounts.design_todo > 0 || designCounts.design_in_progress > 0 || filterDesign !== 'all') && (
+          <div className='mb-5 flex flex-wrap items-center gap-2 text-sm'>
+            {[
+              { key: 'design_todo', label: `🎨 ${designCounts.design_todo} por hacer`, on: 'bg-orange-100 text-orange-800 border-orange-300' },
+              { key: 'design_in_progress', label: `✏️ ${designCounts.design_in_progress} en progreso`, on: 'bg-violet-100 text-violet-800 border-violet-300' },
+            ].map(chip => (
+              <button
+                key={chip.key}
+                type='button'
+                onClick={() => setFilterDesign(filterDesign === chip.key ? 'all' : chip.key)}
+                aria-pressed={filterDesign === chip.key}
+                className={`min-h-10 rounded-xl border px-3 py-1.5 font-semibold transition-colors ${filterDesign === chip.key ? chip.on : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}
+              >
+                {chip.label}
+              </button>
+            ))}
+            {filterDesign !== 'all' && (
+              <button type='button' onClick={() => setFilterDesign('all')} className='min-h-10 px-2 text-xs font-semibold text-gray-500 underline'>Ver todos</button>
+            )}
           </div>
-
-          {/* Stats */}
-          <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
-            <div className='bg-gradient-to-br from-blue-50 to-blue-100 p-3 rounded-xl'>
-              <p className='text-xs text-blue-600 font-medium'>Total</p>
-              <p className='text-2xl font-bold text-blue-900'>{stats.total}</p>
-            </div>
-            <div className='bg-gradient-to-br from-yellow-50 to-yellow-100 p-3 rounded-xl'>
-              <p className='text-xs text-yellow-600 font-medium'>Pendientes</p>
-              <p className='text-2xl font-bold text-yellow-900'>{stats.pending}</p>
-            </div>
-            <div className='bg-gradient-to-br from-purple-50 to-purple-100 p-3 rounded-xl'>
-              <p className='text-xs text-purple-600 font-medium'>En Proceso</p>
-              <p className='text-2xl font-bold text-purple-900'>{stats.in_progress}</p>
-            </div>
-            <div className='bg-gradient-to-br from-green-50 to-green-100 p-3 rounded-xl'>
-              <p className='text-xs text-green-600 font-medium'>Completados</p>
-              <p className='text-2xl font-bold text-green-900'>{stats.completed}</p>
-            </div>
-          </div>
-
-          {/* Diseños pendientes: toque para filtrar, toque de nuevo para ver todo */}
-          {(designCounts.design_todo > 0 || designCounts.design_in_progress > 0 || filterDesign !== 'all') && (
-            <div className='mt-3 flex flex-wrap items-center gap-2 text-sm'>
-              {[
-                { key: 'design_todo', label: `🎨 ${designCounts.design_todo} por hacer`, on: 'bg-orange-100 text-orange-800 border-orange-300' },
-                { key: 'design_in_progress', label: `✏️ ${designCounts.design_in_progress} en progreso`, on: 'bg-violet-100 text-violet-800 border-violet-300' },
-              ].map(chip => (
-                <button
-                  key={chip.key}
-                  type='button'
-                  onClick={() => setFilterDesign(filterDesign === chip.key ? 'all' : chip.key)}
-                  aria-pressed={filterDesign === chip.key}
-                  className={`min-h-10 rounded-xl border px-3 py-1.5 font-semibold transition-colors ${filterDesign === chip.key ? chip.on : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}
-                >
-                  {chip.label}
-                </button>
-              ))}
-              {filterDesign !== 'all' && (
-                <button type='button' onClick={() => setFilterDesign('all')} className='min-h-10 px-2 text-xs font-semibold text-gray-500 underline'>Ver todos</button>
-              )}
-            </div>
-          )}
-        </div>
+        )}
 
         {!showForm ? (
           <>
