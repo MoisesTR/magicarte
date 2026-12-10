@@ -97,7 +97,7 @@ export default function Orders() {
   const [sortBy, setSortBy] = useState('created_at')
   const [selectedOrders, setSelectedOrders] = useState(new Set())
   const [viewMode, setViewMode] = useState(() => readViewPreference('ordersViewMode') === 'board' ? 'board' : 'list')
-  const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'compact' ? 'compact' : 'detailed')
+  const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'detailed' ? 'detailed' : 'compact')
   const [showPiecesToProduce, setShowPiecesToProduce] = useState(() => {
     try {
       return localStorage.getItem('ordersPiecesToProduceOpen') === 'true'

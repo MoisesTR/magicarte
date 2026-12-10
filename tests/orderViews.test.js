@@ -93,8 +93,9 @@ test('detailed list uses the selected order comparator, not payment status', asy
   const older = fixture(1, { priority: 'urgent', order_payments: [{ amount: 100 }] })
   const newer = fixture(2, { created_at: '2026-11-10T00:00:00Z' })
   const headings = tree => [...renderToStaticMarkup(tree).matchAll(/Pedido #(\d+)/g)].map(match => match[1])
-  assert.deepEqual(headings((await ordersView({ orders: [older, newer] })).tree), ['2', '1'])
-  assert.deepEqual(headings((await ordersView({ orders: [newer, older], sortBy: 'priority' })).tree), ['1', '2'])
+  const detailed = { getItem: key => (key === 'ordersListDensity' ? 'detailed' : null), setItem() {} }
+  assert.deepEqual(headings((await ordersView({ orders: [older, newer] }, detailed)).tree), ['2', '1'])
+  assert.deepEqual(headings((await ordersView({ orders: [newer, older], sortBy: 'priority' }, detailed)).tree), ['1', '2'])
 })
 
 test('the completed board column is only selected for a different specific month', async () => {
@@ -139,30 +140,31 @@ test('the historical board shows completed orders from the chosen month despite 
   }
 })
 
-test('the list density defaults to detailed, persists, and opens the normal editor in compact mode', async () => {
+test('the list density defaults to compact, persists, and opens the normal editor in compact mode', async () => {
   const order = fixture(1)
   const values = new Map()
   const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
-  const detailed = await ordersView({ orders: [order] }, storage)
-  const toggle = pathTo(detailed.tree, node => node.type === 'button' && node.props.children === 'Vista compacta')?.at(-1)
-  assert.ok(toggle, 'offers compact view by default')
-  toggle.props.onClick()
   const compact = await ordersView({ orders: [order] }, storage)
-  assert.ok(pathTo(compact.tree, node => node.type === 'button' && node.props.children === 'Vista detallada'))
+  const toggle = pathTo(compact.tree, node => node.type === 'button' && node.props.children === 'Vista detallada')?.at(-1)
+  assert.ok(toggle, 'offers detailed view while compact is the default')
   const row = pathTo(compact.tree, node => node.type === CompactRow)?.at(-1)
-  assert.ok(row, 'uses the compact row')
+  assert.ok(row, 'uses the compact row by default')
   row.props.onEdit()
   assert.equal(compact.updates.get('editingOrder'), order)
   assert.equal(compact.updates.get('showForm'), true)
+  toggle.props.onClick()
+  const detailed = await ordersView({ orders: [order] }, storage)
+  assert.ok(pathTo(detailed.tree, node => node.type === 'button' && node.props.children === 'Vista compacta'))
+  assert.ok(!pathTo(detailed.tree, node => node.type === CompactRow), 'detailed view drops the compact row')
 })
 
 test('the density toggle works even if local storage throws on read and write', async () => {
   const denied = () => { throw new Error('Storage is unavailable') }
   const { tree, updates } = await ordersView({}, { getItem: denied, setItem: denied })
-  const toggle = pathTo(tree, node => node.type === 'button' && node.props.children === 'Vista compacta')?.at(-1)
-  assert.ok(toggle)
+  const toggle = pathTo(tree, node => node.type === 'button' && node.props.children === 'Vista detallada')?.at(-1)
+  assert.ok(toggle, 'falls back to the compact default')
   assert.doesNotThrow(() => toggle.props.onClick())
-  assert.ok([...updates.values()].includes('compact'))
+  assert.ok([...updates.values()].includes('detailed'))
 })
 
 test('the compact row renders the order essentials and wraps content at narrow widths', async () => {

@@ -76,7 +76,7 @@ async function page(file, initial, { failCreateOnce = false, failClientLink = fa
     if (name.endsWith('/deliveryTag')) return require('../src/utils/deliveryTag.js')
     if (name.includes('/components/')) return { __esModule: true, default: props => props.children || null }
     return require(name)
-  }, module, module.exports, { getItem: () => null })
+  }, module, module.exports, { getItem: key => (key === 'ordersListDensity' ? 'detailed' : null) })
   const render = () => { cursor = 0; return module.exports.default() }
   return { calls, render, get form() { return form } }
 }
