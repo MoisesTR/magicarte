@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { transform } from 'esbuild'
 import { createRequire } from 'node:module'
+import * as constants from '../src/utils/constants.js'
 import * as presentations from '../src/utils/productPresentations.js'
 import * as productionPieces from '../src/utils/productionPieces.js'
 import * as quoteForms from '../src/utils/quoteForms.js'
@@ -24,17 +25,20 @@ function find(tree, predicate) {
   if (predicate(tree)) return tree
   return find(tree.props?.children, predicate)
 }
-async function page(file, initial, { failCreateOnce = false, failClientLink = false, editingOrder = null } = {}) {
+async function page(file, initial, { failCreateOnce = false, failClientLink = false, editingOrder = null, businessSlug = 'hikari', orders = [], viewMode = 'list' } = {}) {
   const source = await readFile(file, 'utf8')
   const stateNames = [...source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
   let form = structuredClone(initial), cursor = 0
+  let showForm = orders.length === 0
   const calls = [], module = { exports: {} }
   const react = {
     useEffect() {}, useMemo: fn => fn(), useRef: current => ({ current }),
     useState(initial) {
       const name = stateNames[cursor++]
       if (name === 'formData') return [form, update => { form = typeof update === 'function' ? update(form) : update }]
-      const overrides = { user: { id: 'owner' }, checkingAuth: false, showForm: true, editingOrder }
+      if (name === 'editingOrder') return [editingOrder, order => { editingOrder = order }]
+      if (name === 'showForm') return [showForm, show => { showForm = show }]
+      const overrides = { user: { id: 'owner' }, checkingAuth: false, orders, viewMode }
       return [name in overrides ? overrides[name] : typeof initial === 'function' ? initial() : initial, () => {}]
     },
   }
@@ -50,11 +54,13 @@ async function page(file, initial, { failCreateOnce = false, failClientLink = fa
     if (name.endsWith('/useOrderCostQuotes')) return { __esModule: true, default: () => ({ data: {}, isFetching: false, error: null }) }
     if (name.endsWith('/useOrderDeepLink')) return { __esModule: true, default() {} }
     if (name.endsWith('/useBoardTouchDrag')) return { __esModule: true, default: () => ({ nativeDrag: true, draggingId: null, hoverStatus: null, ghost: null, cardTouchProps: () => ({}), consumeClick: () => false }) }
-    if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 2, currentBusiness: { slug: 'hikari', name: 'Hikari' } }) }
+    if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 2, currentBusiness: { slug: businessSlug } }) }
     if (name.endsWith('/supabaseClient')) return { supabase: {} }
     if (name.endsWith('/orderClientLink')) return clientLink
     if (name.endsWith('/phone')) return require('../src/utils/phone.js')
     if (name.endsWith('/orderStatusUpdate')) return require('../src/utils/orderStatusUpdate.js')
+    if (name.endsWith('/orderBoard')) return require('../src/utils/orderBoard.js')
+    if (name.endsWith('/orderSort')) return require('../src/utils/orderSort.js')
     if (name.endsWith('/finance')) return finance
     if (name.endsWith('/orderItemsSave')) return itemSave
     if (name.endsWith('/data/clients')) return new Proxy({}, { get: (_, method) => async (...args) => { calls.push([method, ...args]); if (failClientLink) return { data: null, error: new Error('Client unavailable') }; return { data: method === 'createClientReturning' ? { id: 'client' } : null, error: null } } })
@@ -62,6 +68,7 @@ async function page(file, initial, { failCreateOnce = false, failClientLink = fa
     if (name.endsWith('/productPresentations')) return presentations
     if (name.endsWith('/productionPieces')) return productionPieces
     if (name.endsWith('/quoteForms')) return quoteForms
+    if (name.endsWith('/constants')) return constants
     if (name.endsWith('/orderPayments')) return payments
     if (name.endsWith('/orderDesign')) return require('../src/utils/orderDesign.js')
     if (name.endsWith('/autoRefresh')) return require('../src/utils/autoRefresh.js')
@@ -135,4 +142,69 @@ test('Magic Arte edit sends no hidden follow-up or social fields, preserving exi
   assert.equal(update[1], 'existing')
   for (const key of ['follow_up_date', 'follow_up_reason', 'customer_social_media']) assert.equal(Object.hasOwn(update[2], key), false, key)
   assert.deepEqual(existing, before, 'editing does not mutate the loaded record')
+})
+
+const magicOrdersPage = 'src/pages/Orders.jsx'
+const sellerTestOrder = {
+  id: 'order-fixture', client_id: 'client-fixture', order_number: 1, customer_name: 'Cliente de prueba',
+  order_date: '2026-11-20', created_at: '2026-11-20T12:00:00Z', status: 'pending', priority: 'normal',
+  order_items: [], order_payments: [], total_amount: 100, sold_by: 'Ivonne',
+}
+const sellerField = tree => {
+  const label = find(tree, node => node.type === 'label' && node.props.children === 'Vendido por')
+  return label && find(tree, node => node.type === 'select' && node.props.id === label.props.htmlFor)
+}
+const sellerOnCard = tree => find(tree, node => node.type === 'p' && node.props.children?.[0] === 'Vendido por: ')
+
+test('the seller list uses the exact stored names and orders select sold_by', () => {
+  assert.deepEqual(constants.SELLERS, ['Benjamin', 'Ivonne', 'Moises'])
+  assert.ok(constants.COLUMNS[constants.TABLE.ORDERS].split(', ').includes('sold_by'))
+})
+
+test('new and quote-prefilled orders start with no seller', () => {
+  assert.equal(quoteForms.newOrderForm().sold_by, '')
+  assert.equal(quoteForms.orderFormFromQuote({ name: 'Producto de prueba', quantity: 1, unit_price: 50 }).sold_by, '')
+})
+
+test('the MagicArte create form offers an unassigned option and saves the chosen seller', async () => {
+  const h = await page(magicOrdersPage, orderForm({ customer_name: 'Cliente de prueba' }), { businessSlug: 'magicarte' })
+  const select = sellerField(h.render())
+  assert.ok(select, 'the labelled seller select is visible')
+  assert.equal(select.props.value, '')
+  assert.deepEqual(select.props.children.flat().map(option => [option.props.value, option.props.children]), [
+    ['', 'Sin asignar'], ['Benjamin', 'Benjamin'], ['Ivonne', 'Ivonne'], ['Moises', 'Moises'],
+  ])
+  select.props.onChange({ target: { value: 'Moises' } })
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(h.calls.find(([name]) => name === 'createOrder')[1].sold_by, 'Moises')
+})
+
+test('editing prefills the saved seller and clearing the selection writes null', async () => {
+  const h = await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte', orders: [sellerTestOrder] })
+  find(h.render(), node => node.props.title === 'Editar pedido').props.onClick()
+  const select = sellerField(h.render())
+  assert.equal(select?.props.value, 'Ivonne')
+  select.props.onChange({ target: { value: '' } })
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(h.calls.find(([name]) => name === 'updateOrder')[2].sold_by, null)
+})
+
+for (const viewMode of ['list', 'board']) {
+  test(`MagicArte ${viewMode} cards only show an assigned seller`, async () => {
+    const h = await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte', viewMode, orders: [sellerTestOrder] })
+    assert.equal(sellerOnCard(h.render())?.props.children[1], 'Ivonne')
+    const unassigned = await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte', viewMode, orders: [{ ...sellerTestOrder, sold_by: null }] })
+    assert.ok(!sellerOnCard(unassigned.render()))
+  })
+}
+
+test('a different business using the fallback page neither shows nor writes the seller', async () => {
+  const h = await page(magicOrdersPage, orderForm(), { businessSlug: 'ema', orders: [sellerTestOrder] })
+  const tree = h.render()
+  assert.ok(!sellerOnCard(tree))
+  find(tree, node => node.props.title === 'Editar pedido').props.onClick()
+  const editor = h.render()
+  assert.ok(!sellerField(editor))
+  await find(editor, node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(Object.hasOwn(h.calls.find(([name]) => name === 'updateOrder')[2], 'sold_by'), false)
 })

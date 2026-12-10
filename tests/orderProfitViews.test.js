@@ -64,7 +64,7 @@ test('Admin saves selected link including null without overriding unlink from a 
 test('profit appears only in list cards and editor totals, never board or external output', async () => {
   const orders = await read('pages/Orders.jsx')
   const boardStart = orders.indexOf('/* Kanban Board */')
-  const listStart = orders.indexOf("<div className='space-y-4'>", boardStart)
+  const listStart = orders.indexOf('/* Order List */', boardStart)
   const modalStart = orders.indexOf("<div className='admin-modal-backdrop'>", listStart)
   assert.ok(boardStart > 0 && listStart > boardStart && modalStart > listStart)
   assert.doesNotMatch(orders.slice(boardStart, listStart), /OrderProfitLine|Ganancia estimada/)

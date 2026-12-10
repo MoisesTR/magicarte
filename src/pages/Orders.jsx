@@ -11,6 +11,7 @@ import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
+import OrderCompactRow from '../components/OrderCompactRow'
 import ProductionChecklist from '../components/ProductionChecklist'
 import DeliveryTag from '../components/DeliveryTag'
 import DeliverySummary from '../components/DeliverySummary'
@@ -48,6 +49,25 @@ import { addPayment as addPaymentRow, deletePayment as deletePaymentRow } from '
 import toast from 'react-hot-toast'
 import { fetchCalcQuote, fetchOrderForQuote, fetchProductForQuote } from '../data/calcQuotes'
 import { newOrderForm, orderFormFromQuote, calculatorDataFromQuote } from '../utils/quoteForms'
+import { SELLERS } from '../utils/constants'
+import { ACTIVE_BOARD_STATUSES, boardColumnsFor } from '../utils/orderBoard'
+import { orderComparator } from '../utils/orderSort'
+
+function readViewPreference(key) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function saveViewPreference(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // The view can still change when storage is unavailable.
+  }
+}
 
 export default function Orders() {
   const location = useLocation()
@@ -60,6 +80,7 @@ export default function Orders() {
   const [sourceQuote, setSourceQuote] = useState(null)
   const [existingQuoteOrder, setExistingQuoteOrder] = useState(null)
   const { currentBusinessId, currentBusiness } = useBusiness()
+  const isMagicArte = currentBusiness.slug === 'magicarte'
 
   // Current month (YYYY-MM) in Nicaragua time, regardless of where the app runs.
   const currentMonth = nicaraguaToday().slice(0, 7)
@@ -75,7 +96,8 @@ export default function Orders() {
   const [filterPriority, setFilterPriority] = useState('all')
   const [sortBy, setSortBy] = useState('created_at')
   const [selectedOrders, setSelectedOrders] = useState(new Set())
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem('ordersViewMode') || 'list')
+  const [viewMode, setViewMode] = useState(() => readViewPreference('ordersViewMode') === 'board' ? 'board' : 'list')
+  const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'compact' ? 'compact' : 'detailed')
   const [showPiecesToProduce, setShowPiecesToProduce] = useState(() => {
     try {
       return localStorage.getItem('ordersPiecesToProduceOpen') === 'true'
@@ -495,6 +517,7 @@ export default function Orders() {
       }
 
       let orderId
+      if (isMagicArte) orderData.sold_by = formData.sold_by || null
       // Design approval lives in the follow-up columns; only design values are written or cleared.
       Object.assign(orderData, designPayload(editingOrder, formData.design_state))
       if (editingOrder) {
@@ -607,6 +630,7 @@ export default function Orders() {
       order_date: order.order_date || nicaraguaToday(),
       status: order.status,
       priority: order.priority,
+      sold_by: order.sold_by ?? '',
       notes: order.notes || '',
       estimated_delivery_date: order.estimated_delivery_date || '',
       delivery_fee: order.delivery_fee || 0,
@@ -1010,27 +1034,11 @@ export default function Orders() {
 
   const selectedOrderObjects = orders.filter(o => selectedOrders.has(o.id))
 
-  const ACTIVE_STATUSES = ['pending', 'confirmed', 'in_progress', 'ready']
-
   const { today, weekStart, weekEnd, days } = nicaraguaWeek()
   const weekDays = days.map(dateStr => ({ date: new Date(`${dateStr}T12:00:00Z`), dateStr }))
 
-  const filteredOrders = orders.filter(order => {
-    if (filterStatus === 'active' && !ACTIVE_STATUSES.includes(order.status)) return false
-    if (filterStatus !== 'all' && filterStatus !== 'active' && order.status !== filterStatus) return false
+  const matchingOrders = orders.filter(order => {
     if (filterPriority !== 'all' && order.priority !== filterPriority) return false
-    if (filterMonth !== 'all' && !searchQuery.trim() && !filterClientId) {
-      // Month filter only restricts settled history. Anything still active or
-      // with money to collect always shows, even from other months.
-      // When a search is active we skip the month filter entirely so you see
-      // all of a client's orders regardless of when they were placed.
-      const isActive = ACTIVE_STATUSES.includes(order.status)
-      const hasPendingBalance = getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance > 0.009
-      if (!isActive && !hasPendingBalance) {
-        const orderDate = order.order_date || order.created_at
-        if (!orderDate || !orderDate.startsWith(filterMonth)) return false
-      }
-    }
     if (filterDelivery === 'today' && order.estimated_delivery_date !== today) return false
     if (filterDelivery === 'week' && (!order.estimated_delivery_date || order.estimated_delivery_date < weekStart || order.estimated_delivery_date > weekEnd)) return false
     if (filterDelivery === 'overdue' && (!order.estimated_delivery_date || order.estimated_delivery_date >= today || ['completed', 'canceled'].includes(order.status))) return false
@@ -1049,29 +1057,21 @@ export default function Orders() {
       if (!matchesName && !matchesClientName && !matchesPhone && !matchesNumber) return false
     }
     return true
-  }).sort((a, b) => {
-    // Primary: payment status (paid first, then partial, then unpaid)
-    const paymentOrder = { paid: 0, partial: 1, unpaid: 2 }
-    const aStatus = getPaymentSummary(a.order_payments, getOrderChargeTotal(a)).status
-    const bStatus = getPaymentSummary(b.order_payments, getOrderChargeTotal(b)).status
-    const payDiff = (paymentOrder[aStatus] ?? 2) - (paymentOrder[bStatus] ?? 2)
-    if (payDiff !== 0) return payDiff
-
-    // Secondary: selected sort criteria
-    if (sortBy === 'priority') {
-      const priorityOrder = { urgent: 0, normal: 1, low: 2 }
-      return priorityOrder[a.priority] - priorityOrder[b.priority]
-    } else if (sortBy === 'delivery_date') {
-      if (!a.estimated_delivery_date) return 1
-      if (!b.estimated_delivery_date) return -1
-      return new Date(a.estimated_delivery_date) - new Date(b.estimated_delivery_date)
-    } else if (sortBy === 'created_at') {
-      return new Date(b.created_at) - new Date(a.created_at)
-    } else if (sortBy === 'order_date') {
-      return new Date(b.order_date) - new Date(a.order_date)
-    }
-    return 0
   })
+
+  const isInSelectedMonth = order => (order.order_date || order.created_at)?.slice(0, 7) === filterMonth
+  const filteredOrders = matchingOrders.filter(order => {
+    const isActive = ACTIVE_BOARD_STATUSES.includes(order.status)
+    if (filterStatus === 'active' && !isActive) return false
+    if (filterStatus !== 'all' && filterStatus !== 'active' && order.status !== filterStatus) return false
+    // Active orders and unpaid balances carry across months. Search and
+    // client filters also bypass the month restriction for the normal view.
+    if (filterMonth === 'all' || searchQuery.trim() || filterClientId || isActive) return true
+    const hasPendingBalance = getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance > 0.009
+    return hasPendingBalance || isInSelectedMonth(order)
+  }).sort(orderComparator(sortBy))
+
+  const boardColumns = viewMode === 'board' ? boardColumnsFor(filterMonth, currentMonth) : []
 
   const productionSummary = summarizePiecesToProduce(filteredOrders)
   const selectedPiece = selectedPieceKey ? describePieceKey(selectedPieceKey, productionSummary, filteredOrders) : null
@@ -1079,7 +1079,7 @@ export default function Orders() {
   // Count deliveries per weekday using all filters except selectedDay
   const weekDayCounts = (() => {
     const base = orders.filter(order => {
-      if (filterStatus === 'active' && !ACTIVE_STATUSES.includes(order.status)) return false
+      if (filterStatus === 'active' && !ACTIVE_BOARD_STATUSES.includes(order.status)) return false
       if (filterStatus !== 'all' && filterStatus !== 'active' && order.status !== filterStatus) return false
       if (filterPriority !== 'all' && order.priority !== filterPriority) return false
       if (filterGift === 'no_gifts' && order.is_gift) return false
@@ -1280,9 +1280,22 @@ export default function Orders() {
                   )}
                 </div>
 
-                <div className='flex items-center gap-2 ml-auto'>
+                <div className='flex flex-wrap items-center gap-2 ml-auto'>
+                  {viewMode === 'list' && (
+                    <button
+                      type='button'
+                      onClick={() => {
+                        const next = listDensity === 'compact' ? 'detailed' : 'compact'
+                        setListDensity(next)
+                        saveViewPreference('ordersListDensity', next)
+                      }}
+                      className='px-4 py-2.5 rounded-xl text-sm font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
+                    >
+                      {listDensity === 'compact' ? 'Vista detallada' : 'Vista compacta'}
+                    </button>
+                  )}
                   <button
-                    onClick={() => { const next = viewMode === 'list' ? 'board' : 'list'; setViewMode(next); localStorage.setItem('ordersViewMode', next) }}
+                    onClick={() => { const next = viewMode === 'list' ? 'board' : 'list'; setViewMode(next); saveViewPreference('ordersViewMode', next) }}
                     className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors ${viewMode === 'board' ? 'bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'}`}
                   >
                     {viewMode === 'board' ? 'Vista Lista' : 'Vista Tablero'}
@@ -1489,14 +1502,12 @@ export default function Orders() {
                   {displayName(touchDraggedOrder)}
                 </div>
               )}
-              <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4'>
-                {[
-                  { key: 'pending',     label: 'Pendiente',           dot: 'bg-yellow-400', headerBg: 'bg-yellow-50',  textColor: 'text-yellow-800', border: 'border-yellow-100', badgeBg: 'bg-yellow-100' },
-                  { key: 'confirmed',   label: 'Confirmado',          dot: 'bg-blue-400',   headerBg: 'bg-blue-50',    textColor: 'text-blue-800',   border: 'border-blue-100',   badgeBg: 'bg-blue-100'   },
-                  { key: 'in_progress', label: 'En Proceso',          dot: 'bg-purple-400', headerBg: 'bg-purple-50',  textColor: 'text-purple-800', border: 'border-purple-100', badgeBg: 'bg-purple-100' },
-                  { key: 'ready',       label: 'Listo para Entregar', dot: 'bg-teal-400',   headerBg: 'bg-teal-50',    textColor: 'text-teal-800',   border: 'border-teal-100',   badgeBg: 'bg-teal-100'   }
-                ].map(col => {
-                  const colOrdersAll = filteredOrders
+              <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 ${boardColumns.length > 4 ? 'xl:grid-cols-5' : ''}`}>
+                {boardColumns.map(col => {
+                  const isHistory = col.key === 'completed'
+                  // History is strictly month-scoped, even with a search or a pending balance.
+                  const columnOrders = isHistory ? matchingOrders.filter(isInSelectedMonth) : filteredOrders
+                  const colOrdersAll = columnOrders
                     .filter(o => o.status === col.key && (!selectedPieceKey || orderHasPieceKey(o, selectedPieceKey)))
                     .sort((a, b) => {
                       const priorityOrder = { urgent: 0, normal: 1, low: 2 }
@@ -1523,11 +1534,11 @@ export default function Orders() {
                         )}
                       </div>
                       <div
-                        data-board-status={col.key}
-                        className={`bg-gray-50 p-2 space-y-2 min-h-[200px] max-h-[70vh] overflow-y-auto transition-colors ${draggedOrderId || touchDrag.draggingId ? 'ring-2 ring-inset ring-gray-300 ring-dashed' : ''} ${touchDrag.hoverStatus === col.key ? 'bg-gray-100' : ''}`}
-                        onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('bg-gray-100') }}
-                        onDragLeave={(e) => { e.currentTarget.classList.remove('bg-gray-100') }}
-                        onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('bg-gray-100'); handleBoardDrop(col.key) }}
+                        data-board-status={isHistory ? undefined : col.key}
+                        className={`bg-gray-50 p-2 space-y-2 min-h-[200px] max-h-[70vh] overflow-y-auto transition-colors ${!isHistory && (draggedOrderId || touchDrag.draggingId) ? 'ring-2 ring-inset ring-gray-300 ring-dashed' : ''} ${touchDrag.hoverStatus === col.key ? 'bg-gray-100' : ''}`}
+                        onDragOver={isHistory ? undefined : (e) => { e.preventDefault(); e.currentTarget.classList.add('bg-gray-100') }}
+                        onDragLeave={isHistory ? undefined : (e) => { e.currentTarget.classList.remove('bg-gray-100') }}
+                        onDrop={isHistory ? undefined : (e) => { e.preventDefault(); e.currentTarget.classList.remove('bg-gray-100'); handleBoardDrop(col.key) }}
                       >
                         {colOrders.length === 0 && (
                           <p className='text-center text-gray-400 text-xs py-8'>Sin pedidos</p>
@@ -1538,14 +1549,17 @@ export default function Orders() {
                           const paySummary = getPaymentSummary(order.order_payments, getOrderChargeTotal(order))
                           const payMethodsUsed = [...new Set((order.order_payments || []).map(p => p.method))]
                           return (
+                          <div
+                            key={order.id}
+                            className={`bg-white rounded-xl p-3 border border-gray-100 hover:border-gray-200 hover:shadow-sm transition-all select-none ${draggedOrderId === order.id || touchDrag.draggingId === order.id ? 'opacity-40 scale-95' : ''}`}
+                            onClick={() => { if (!touchDrag.consumeClick()) editOrder(order) }}
+                          >
                             <div
-                              key={order.id}
-                              draggable={touchDrag.nativeDrag}
-                              onDragStart={() => setDraggedOrderId(order.id)}
-                              onDragEnd={() => setDraggedOrderId(null)}
-                              {...touchDrag.cardTouchProps(order.id)}
-                              className={`bg-white rounded-xl p-3 border border-gray-100 hover:border-gray-200 hover:shadow-sm transition-all cursor-grab active:cursor-grabbing select-none ${draggedOrderId === order.id || touchDrag.draggingId === order.id ? 'opacity-40 scale-95' : ''}`}
-                              onClick={() => { if (!touchDrag.consumeClick()) editOrder(order) }}
+                              draggable={!isHistory && touchDrag.nativeDrag}
+                              onDragStart={isHistory ? undefined : () => setDraggedOrderId(order.id)}
+                              onDragEnd={isHistory ? undefined : () => setDraggedOrderId(null)}
+                              {...(!isHistory ? touchDrag.cardTouchProps(order.id) : {})}
+                              className={isHistory ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}
                             >
                               <div className='flex items-start justify-between gap-1 mb-1.5'>
                                 <span className='font-semibold text-sm text-gray-800 leading-tight min-w-0'>
@@ -1562,6 +1576,9 @@ export default function Orders() {
                                 <span className='mx-1'>·</span>
                                 <span className='font-medium text-gray-600'>{moneyNIO(parseFloat(order.total_amount))}</span>
                               </div>
+                              {isMagicArte && order.sold_by && (
+                                <p className='text-xs text-gray-600 mb-2'>Vendido por: {order.sold_by}</p>
+                              )}
                               <DeliveryTag order={order} />
                               {designState(order) && (
                                 <div className='mb-2'>
@@ -1597,8 +1614,11 @@ export default function Orders() {
 	                                </div>
 	                              )}
                               <OrderNotePeek notes={order.notes} onSave={(text) => saveOrderNote(order, text)} />
-
-	                            </div>
+                            </div>
+                            <div className='mt-2' onClick={e => e.stopPropagation()}>
+                              <OrderReceiptButton order={order} />
+                            </div>
+                          </div>
 	                          )
 	                        })}
                       </div>
@@ -1608,8 +1628,24 @@ export default function Orders() {
               </div>
               </div>
             ) : (
-              <div className='space-y-4'>
+              /* Order List */
+              <div className={listDensity === 'compact' ? 'space-y-2' : 'space-y-4'}>
                 {paginatedOrders.map((order) => {
+                  if (listDensity === 'compact') {
+                    return (
+                      <OrderCompactRow
+                        key={order.id}
+                        order={order}
+                        customerName={displayName(order)}
+                        statusLabel={statusLabels[order.status]}
+                        statusColor={getStatusColor(order.status)}
+                        showSeller={isMagicArte}
+                        selected={selectedOrders.has(order.id)}
+                        onSelect={() => toggleOrderSelection(order.id)}
+                        onEdit={() => editOrder(order)}
+                      />
+                    )
+                  }
                   const paySummary = getPaymentSummary(order.order_payments, getOrderChargeTotal(order))
                   const payMethodsUsed = [...new Set((order.order_payments || []).map(p => p.method))]
                   return (
@@ -1651,6 +1687,9 @@ export default function Orders() {
 
                         <div className='grid grid-cols-1 md:grid-cols-2 gap-1.5 text-sm text-gray-600'>
                           <p><strong>Cliente:</strong> {displayName(order)}</p>
+                          {isMagicArte && order.sold_by && (
+                            <p className='text-xs'>Vendido por: {order.sold_by}</p>
+                          )}
                           {order.customer_phone && <p><strong>Teléfono:</strong> {order.customer_phone}</p>}
 
                           {order.delivery_address && <p><strong>Dirección:</strong> {order.delivery_address}</p>}
@@ -1823,11 +1862,11 @@ export default function Orders() {
                 })}
 
                 {totalPages > 1 && (
-                  <div className='flex items-center justify-between bg-white rounded-2xl shadow-soft px-5 py-3 mt-2'>
+                  <div className='flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl shadow-soft px-3 sm:px-5 py-3 mt-2'>
                     <p className='text-sm text-gray-500'>
                       Mostrando {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredOrders.length)} de {filteredOrders.length} pedidos
                     </p>
-                    <div className='flex items-center gap-2'>
+                    <div className='flex flex-wrap items-center gap-2'>
                       <button
                         onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                         disabled={currentPage === 1}
@@ -2018,6 +2057,21 @@ export default function Orders() {
                   {/* Estado del Pedido */}
                   <div className='border-t border-gray-100 pt-5 space-y-4'>
                     <p className='text-xs font-semibold text-gray-400 uppercase tracking-wide'>Estado del Pedido</p>
+
+                    {isMagicArte && (
+                      <div>
+                        <label htmlFor='order-seller' className='block text-xs font-medium text-gray-600 mb-2'>Vendido por</label>
+                        <select
+                          id='order-seller'
+                          value={formData.sold_by}
+                          onChange={(e) => setFormData({ ...formData, sold_by: e.target.value })}
+                          className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                        >
+                          <option value=''>Sin asignar</option>
+                          {SELLERS.map(seller => <option key={seller} value={seller}>{seller}</option>)}
+                        </select>
+                      </div>
+                    )}
 
                     {/* Estado pills */}
                     <div>

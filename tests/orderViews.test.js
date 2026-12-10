@@ -1,0 +1,195 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { transform } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+const require = createRequire(import.meta.url)
+const fixture = (order_number, fields = {}) => ({
+  id: String(order_number), order_number, order_date: '2026-11-04', created_at: '2026-11-04T18:00:00Z',
+  customer_name: 'Cliente de prueba', status: 'pending', priority: 'normal',
+  total_amount: 100, order_items: [], order_payments: [], ...fields,
+})
+const Receipt = () => React.createElement('button', null, 'Comprobante')
+const CompactRow = () => null
+
+function pathTo(tree, predicate, ancestors = []) {
+  if (Array.isArray(tree)) return tree.map(child => pathTo(child, predicate, ancestors)).find(Boolean)
+  if (!React.isValidElement(tree)) return null
+  const path = [...ancestors, tree]
+  return predicate(tree) ? path : pathTo(tree.props.children, predicate, path)
+}
+
+async function load(path) {
+  const source = await readFile(new URL(`../src/${path}`, import.meta.url), 'utf8')
+  const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
+  return {
+    source,
+    create(resolve, storage) {
+      const module = { exports: {} }
+      new Function('require', 'module', 'exports', 'localStorage', code)(resolve, module, module.exports, storage)
+      return module.exports.default
+    },
+  }
+}
+
+function resolveImport(name) {
+  if (name.endsWith('/OrderReceiptButton')) return Receipt
+  if (name.endsWith('/OrderCompactRow')) return CompactRow
+  if (name.endsWith('/finance')) return { ...require('../src/utils/finance.js'), nicaraguaToday: () => '2026-12-10' }
+  if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
+  if (name.includes('/components/') || name.includes('/data/')) return () => null
+  return require(name)
+}
+
+async function ordersView(state, storage = { getItem: () => null, setItem() {} }) {
+  const page = await load('pages/Orders.jsx')
+  const names = [...page.source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
+  const overrides = { user: { id: 'owner' }, checkingAuth: false, ...state }
+  const updates = new Map()
+  let cursor = 0
+  const Orders = page.create(name => {
+    if (name === 'react') return {
+      useEffect() {}, useRef: current => ({ current }),
+      useState(initial) {
+        const key = names[cursor++]
+        const value = key in overrides ? overrides[key] : typeof initial === 'function' ? initial() : initial
+        return [value, next => updates.set(key, next)]
+      },
+    }
+    if (name === 'react-router-dom') return { useLocation: () => ({ search: '' }), useNavigate: () => () => {} }
+    if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 1, currentBusiness: { slug: 'magicarte' } }) }
+    if (name.endsWith('/supabaseClient')) return { supabase: {} }
+    if (name.endsWith('/useOrderCostQuotes')) return () => ({})
+    if (name.endsWith('/useOrderDeepLink')) return () => {}
+    if (name.endsWith('/useBoardTouchDrag')) return () => ({ nativeDrag: true, cardTouchProps: () => ({ onTouchStart() {} }), consumeClick: () => false })
+    return resolveImport(name)
+  }, storage)
+  return { tree: Orders(), updates }
+}
+
+test('the default order comparator sorts registration date newest first, regardless of payment', async () => {
+  const { orderComparator } = await import('../src/utils/orderSort.js')
+  const older = fixture(1, { order_payments: [{ amount: 100 }] })
+  const newer = fixture(2, { created_at: '2026-11-10T00:00:00Z' })
+  assert.deepEqual([older, newer].sort(orderComparator()), [newer, older])
+})
+
+test('the order comparator sorts each explicit selector and puts missing delivery dates last', async () => {
+  const { orderComparator } = await import('../src/utils/orderSort.js')
+  const first = fixture(1, { priority: 'low', order_date: '2026-11-03', estimated_delivery_date: '2026-11-06' })
+  const second = fixture(2, { priority: 'urgent', order_date: '2026-11-04', estimated_delivery_date: '2026-11-07' })
+  const missing = fixture(3)
+  assert.deepEqual([first, second].sort(orderComparator('priority')), [second, first])
+  assert.deepEqual([first, second].sort(orderComparator('order_date')), [second, first])
+  const byDelivery = orderComparator('delivery_date')
+  assert.deepEqual([second, missing, first].sort(byDelivery), [first, second, missing])
+  assert.equal(byDelivery(missing, fixture(4)), 0)
+})
+
+test('detailed list uses the selected order comparator, not payment status', async () => {
+  const older = fixture(1, { priority: 'urgent', order_payments: [{ amount: 100 }] })
+  const newer = fixture(2, { created_at: '2026-11-10T00:00:00Z' })
+  const headings = tree => [...renderToStaticMarkup(tree).matchAll(/Pedido #(\d+)/g)].map(match => match[1])
+  assert.deepEqual(headings((await ordersView({ orders: [older, newer] })).tree), ['2', '1'])
+  assert.deepEqual(headings((await ordersView({ orders: [newer, older], sortBy: 'priority' })).tree), ['1', '2'])
+})
+
+test('the completed board column is only selected for a different specific month', async () => {
+  const { boardColumnsFor } = await import('../src/utils/orderBoard.js')
+  const active = ['pending', 'confirmed', 'in_progress', 'ready']
+  const keys = month => boardColumnsFor(month, '2026-12').map(column => column.key)
+  assert.deepEqual(keys('2026-12'), active)
+  assert.deepEqual(keys('all'), active)
+  assert.deepEqual(keys('2026-11'), [...active, 'completed'])
+  assert.equal(boardColumnsFor('2026-11', '2026-12').at(-1).label, 'Entregado')
+})
+
+test('the historical board shows completed orders from the chosen month despite the status filter', async () => {
+  const fields = { status: 'completed', priority: 'urgent', is_gift: true, client_id: 'test-client', follow_up_reason: 'design_approved' }
+  const matching = [
+    fixture(1, { ...fields, created_at: '2026-12-01T00:00:00Z' }),
+    fixture(2, { ...fields, order_date: null }),
+  ]
+  const excluded = [
+    { order_date: '2026-12-01' },
+    { order_date: null, created_at: '2026-12-01T00:00:00Z' },
+    { priority: 'low' },
+    { is_gift: false },
+    { order_payments: [{ amount: 100 }] },
+    { client_id: 'different-client' },
+    { follow_up_reason: null },
+    { customer_name: 'Otro nombre ficticio' },
+    { status: 'canceled' },
+  ].map((overrides, i) => fixture(i + 3, { ...fields, ...overrides }))
+  const state = {
+    orders: [...matching, ...excluded], viewMode: 'board', filterMonth: '2026-11',
+    filterPriority: 'urgent', filterGift: 'only_gifts', filterPayment: 'unpaid',
+    filterClientId: 'test-client', filterDesign: 'design_approved', searchQuery: 'cliente de prueba',
+  }
+  const { tree } = await ordersView(state)
+  const html = renderToStaticMarkup(tree)
+  assert.match(html, />Entregado</)
+  assert.deepEqual([...html.matchAll(/>#(\d+)</g)].map(match => match[1]), ['1', '2'])
+  for (const filterMonth of ['2026-12', 'all']) {
+    const other = await ordersView({ ...state, filterMonth })
+    assert.doesNotMatch(renderToStaticMarkup(other.tree), />Entregado</)
+  }
+})
+
+test('the list density defaults to detailed, persists, and opens the normal editor in compact mode', async () => {
+  const order = fixture(1)
+  const values = new Map()
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
+  const detailed = await ordersView({ orders: [order] }, storage)
+  const toggle = pathTo(detailed.tree, node => node.type === 'button' && node.props.children === 'Vista compacta')?.at(-1)
+  assert.ok(toggle, 'offers compact view by default')
+  toggle.props.onClick()
+  const compact = await ordersView({ orders: [order] }, storage)
+  assert.ok(pathTo(compact.tree, node => node.type === 'button' && node.props.children === 'Vista detallada'))
+  const row = pathTo(compact.tree, node => node.type === CompactRow)?.at(-1)
+  assert.ok(row, 'uses the compact row')
+  row.props.onEdit()
+  assert.equal(compact.updates.get('editingOrder'), order)
+  assert.equal(compact.updates.get('showForm'), true)
+})
+
+test('the density toggle works even if local storage throws on read and write', async () => {
+  const denied = () => { throw new Error('Storage is unavailable') }
+  const { tree, updates } = await ordersView({}, { getItem: denied, setItem: denied })
+  const toggle = pathTo(tree, node => node.type === 'button' && node.props.children === 'Vista compacta')?.at(-1)
+  assert.ok(toggle)
+  assert.doesNotThrow(() => toggle.props.onClick())
+  assert.ok([...updates.values()].includes('compact'))
+})
+
+test('the compact row renders the order essentials and wraps content at narrow widths', async () => {
+  const row = (await load('components/OrderCompactRow.jsx')).create(resolveImport)
+  const order = fixture(42, { sold_by: 'Persona de prueba', estimated_delivery_date: '2026-11-11', delivery_fee: 20, order_payments: [{ amount: 40 }] })
+  const props = { order, customerName: order.customer_name, statusLabel: 'Pendiente', statusColor: 'bg-yellow-100', showSeller: true }
+  const html = renderToStaticMarkup(React.createElement(row, props))
+  for (const text of ['#42', 'Cliente de prueba', 'Pendiente', 'bg-yellow-100', 'Entrega:', '11/11/2026', 'Total: C$ 120', 'Saldo pendiente: C$ 80', 'Vendido por: Persona de prueba', 'Comprobante', 'min-w-0', 'flex-wrap']) {
+    assert.ok(html.includes(text), `row contains ${text}`)
+  }
+  const noSeller = renderToStaticMarkup(React.createElement(row, { ...props, order: fixture(42) }))
+  assert.doesNotMatch(noSeller, /Vendido por/)
+})
+
+test('a board receipt cannot reach the editor or sit inside desktop or touch drag handlers', async () => {
+  const order = fixture(1)
+  const { tree, updates } = await ordersView({ orders: [order], viewMode: 'board' })
+  const receiptPath = pathTo(tree, node => node.type === Receipt && node.props.order === order)
+  assert.ok(receiptPath, 'renders the actual receipt action inside the board')
+  const ancestors = receiptPath.slice(0, -1)
+  assert.equal(ancestors.some(node => node.props.draggable || node.props.onDragStart || node.props.onTouchStart), false)
+  const event = { stopped: false, stopPropagation() { this.stopped = true } }
+  for (const node of ancestors.reverse()) {
+    node.props.onClick?.(event)
+    if (event.stopped) break
+  }
+  assert.equal(updates.has('editingOrder'), false)
+  const dragBody = pathTo(tree, node => node.props.draggable && node.props.onTouchStart)?.at(-1)
+  assert.ok(dragBody, 'order body still supports both types of drag')
+})

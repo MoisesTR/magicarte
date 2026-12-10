@@ -28,6 +28,7 @@ export function newOrderForm(orderDate = '') {
     order_date: orderDate,
     status: 'pending',
     priority: 'normal',
+    sold_by: '',
     follow_up_reason: '',
     follow_up_date: '',
     notes: '',
