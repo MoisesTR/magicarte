@@ -18,6 +18,7 @@ import {
   nicaraguaMonth, nicaraguaToday, salesPeak,
   summarisePayments as summarise,
   summarizeMonthOrders,
+  usdFromNIO,
 } from '../utils/finance'
 
 function CombinedFinances({ loading, earnings, settlements }) {
@@ -314,6 +315,7 @@ export default function Finances() {
                   <InfoTip label='Dinero que entró' text='Todo lo que le pagaron en este mes, sin importar cuándo se hizo el pedido. Incluye saldos de pedidos de meses anteriores.' />
                 </p>
                 <p className='text-3xl font-bold text-emerald-700 mt-2'>{money(monthSummary.paid)}</p>
+                <p className='text-sm font-semibold text-emerald-600 tabular-nums'>{usdFromNIO(monthSummary.paid)}</p>
                 <p className='text-xs text-gray-500 mt-0.5'>¿Cuánto dinero entró este mes?</p>
                 {earlierCash && (
                   <p className='mt-3 text-sm text-gray-600'>
@@ -340,6 +342,7 @@ export default function Finances() {
                   <InfoTip label='Ventas' text='El total de los pedidos con fecha en este mes, sin el delivery, estén pagados o no. «Falta cobrar» es lo que esos clientes todavía deben de los productos.' />
                 </p>
                 <p className='text-3xl font-bold text-gray-900 mt-2'>{money(monthOrders.productTotal)}</p>
+                <p className='text-sm font-semibold text-gray-500 tabular-nums'>{usdFromNIO(monthOrders.productTotal)}</p>
                 <p className='text-xs text-gray-500 mt-0.5'>
                   ¿Cuánto vendió este mes? · {monthOrders.count} pedido{monthOrders.count !== 1 ? 's' : ''}
                 </p>

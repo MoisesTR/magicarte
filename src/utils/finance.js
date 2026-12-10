@@ -112,6 +112,12 @@ export function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
 }
 
+/** Approximate whole-dollar reading of a córdoba amount at the fixed exchange rate. */
+export function usdFromNIO(value) {
+  const dollars = Math.round((Number(value) || 0) / FIXED_EXCHANGE_RATE_TO_NIO)
+  return `≈ US$ ${new Intl.NumberFormat('en-US').format(dollars)}`
+}
+
 /** Córdobas with grouping and two decimal places only when cents are present. */
 export function moneyNIO(value) {
   const amount = Number(Number(value || 0).toFixed(2)) || 0
