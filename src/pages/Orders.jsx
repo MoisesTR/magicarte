@@ -1589,7 +1589,7 @@ export default function Orders() {
                               {selectedPieceKey && (
                                 <p className='-mt-1 mb-2 text-xs text-gray-500'>{`${piecesInOrderForKey(order, selectedPieceKey)} piezas de este producto`}</p>
                               )}
-                              <div className='flex items-center justify-between gap-1 flex-wrap'>
+                              <div className='relative flex items-center justify-between gap-1 flex-wrap'>
                                 <span className={`px-1.5 py-0.5 rounded-full text-xs font-semibold ${getPaymentColor(paySummary.status)}`}>
                                   {paymentStatusLabels[paySummary.status]}
                                 </span>
@@ -1600,10 +1600,11 @@ export default function Orders() {
                                 ))}
 
                                 {countdown && (
-                                  <span className={`group relative px-2 py-0.5 rounded-lg text-xs font-bold ${countdown.color}`}>
+                                  <span className={`group px-2 py-0.5 rounded-lg text-xs font-bold ${countdown.color}`}>
                                     {countdown.text}
-                                    <span role='tooltip' className='pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block'>
-                                      Entrega: {longDateLabel(order.estimated_delivery_date)}
+                                    <span role='tooltip' className='pointer-events-none absolute inset-x-0 bottom-full z-20 mx-auto mb-2 hidden w-fit max-w-full rounded-lg bg-gray-900 px-3 py-1.5 text-center text-white shadow-lg group-hover:block'>
+                                      <span className='block text-[10px] font-semibold uppercase tracking-wide text-gray-400'>Entrega</span>
+                                      <span className='block text-xs font-semibold first-letter:uppercase'>{longDateLabel(order.estimated_delivery_date)}</span>
                                     </span>
                                   </span>
                                 )}
