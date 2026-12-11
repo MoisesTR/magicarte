@@ -15,7 +15,6 @@ const fixture = (order_number, fields = {}) => ({
 const Receipt = () => React.createElement('button', null, 'Comprobante')
 const CompactRow = () => null
 const Gallery = () => null
-const Route = () => null
 
 function pathTo(tree, predicate, ancestors = []) {
   if (Array.isArray(tree)) return tree.map(child => pathTo(child, predicate, ancestors)).find(Boolean)
@@ -41,7 +40,6 @@ function resolveImport(name) {
   if (name.endsWith('/OrderReceiptButton')) return Receipt
   if (name.endsWith('/OrderCompactRow')) return CompactRow
   if (name.endsWith('/DesignGallery')) return Gallery
-  if (name.endsWith('/DeliveryRoute')) return Route
   if (name.endsWith('/finance')) return { ...require('../src/utils/finance.js'), nicaraguaToday: () => '2026-12-10' }
   if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
   if (name.includes('/components/') || name.includes('/data/')) return () => null
@@ -212,12 +210,12 @@ const viewButtons = tree => {
   return buttons
 }
 
-test('the orders page switches between list, board, designs and route views and remembers the choice', async () => {
+test('the orders page switches between list, board and designs views and remembers the choice', async () => {
   const saved = []
   const { tree, updates } = await ordersView({ viewMode: 'designs' }, { getItem: () => null, setItem: (key, value) => saved.push([key, value]) })
   const buttons = viewButtons(tree)
-  assert.deepEqual(buttons.map(b => b.props.children), ['Lista', 'Tablero', 'Diseños', 'Ruta'])
-  assert.deepEqual(buttons.map(b => b.props['aria-pressed']), [false, false, true, false])
+  assert.deepEqual(buttons.map(b => b.props.children), ['Lista', 'Tablero', 'Diseños'], 'the route has its own page')
+  assert.deepEqual(buttons.map(b => b.props['aria-pressed']), [false, false, true])
   buttons[1].props.onClick()
   assert.equal(updates.get('viewMode'), 'board')
   assert.deepEqual(saved, [['ordersViewMode', 'board']])
@@ -259,19 +257,3 @@ test('the designs view keeps a machine batch of pieces on this device', async ()
   assert.deepEqual(saved, [['designPrintBatch', '["p1","p2"]'], ['designPrintBatch', '[]'], ['designPrintBatch', '[]']])
 })
 
-test('the route view gets every loaded order and keeps the stop order on this device', async () => {
-  const saved = []
-  const gift = fixture(1, { is_gift: true, delivery_method: 'delivery' })
-  const storage = { getItem: key => (key === 'deliveryRouteOrder' ? '{"2026-12-10":["9"],"2026-12-01":["8"]}' : null), setItem: (key, value) => saved.push([key, value]) }
-  const { tree, updates } = await ordersView({ orders: [gift], viewMode: 'route' }, storage)
-  const route = pathTo(tree, node => node.type === Route).at(-1)
-  assert.deepEqual(route.props.orders, [gift], 'gift orders are delivered too')
-  assert.match(route.props.today, /^\d{4}-\d{2}-\d{2}$/)
-  assert.deepEqual(route.props.routeOrder['2026-12-10'], ['9'])
-  assert.equal(typeof route.props.onOpen, 'function')
-  route.props.onRouteOrderChange(route.props.today, ['1', '9'])
-  assert.deepEqual(updates.get('routeOrder')[route.props.today], ['1', '9'])
-  const [[key, value]] = saved
-  assert.equal(key, 'deliveryRouteOrder')
-  assert.doesNotMatch(value, /2026-12-01/, 'old days are dropped')
-})

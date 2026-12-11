@@ -7,7 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
-  locationCoordinates, stopMapUrl,
+  locationCoordinates, stopMapUrl, routeEmbedUrl,
 } from '../src/utils/deliveryRoute.js'
 
 const require = createRequire(import.meta.url)
@@ -21,13 +21,14 @@ const order = (order_number, fields = {}) => ({
   order_items: [], order_payments: [], ...fields,
 })
 
-test('the route has the home deliveries of the day, with overdue ones joining today', () => {
+test('the route has the confirmed, in progress and ready home deliveries of the day, overdue ones joining today', () => {
   const orders = [
     order(3), order(1, { estimated_delivery_date: '2026-12-08' }), order(2, { estimated_delivery_date: tomorrow }),
     order(4, { delivery_method: 'pickup' }), order(5, { status: 'completed' }), order(6, { status: 'canceled' }),
-    order(7, { status: 'ready' }), order(8, { estimated_delivery_date: null }),
+    order(7, { status: 'ready' }), order(8, { estimated_delivery_date: null }), order(9, { status: 'in_progress' }),
+    order(10, { status: 'pending' }), order(11, { status: 'backlog' }), order(12, { status: 'in_progress', is_gift: true }),
   ]
-  assert.deepEqual(routeStops(orders, today, today).map(s => s.order.order_number), [1, 3, 7])
+  assert.deepEqual(routeStops(orders, today, today).map(s => s.order.order_number), [1, 3, 7, 9])
   assert.deepEqual(routeStops(orders, tomorrow, today).map(s => s.order.order_number), [2])
 })
 
@@ -99,7 +100,7 @@ async function loadRoute(hooks = null) {
   })
 }
 
-const props = { today, routeOrder: {}, onRouteOrderChange() {}, onOpen() {} }
+const props = { today, routeOrder: {}, onRouteOrderChange() {}, hidden: {}, onHiddenChange() {}, onOpen() {} }
 
 function find(tree, predicate) {
   if (Array.isArray(tree)) { for (const child of tree) { const hit = find(child, predicate); if (hit) return hit } return null }
@@ -190,4 +191,47 @@ test('a stop with a saved location shows it and is not flagged as missing an add
   assert.match(html, /📌 Ubicación guardada/)
   assert.doesNotMatch(html, /sin dirección/)
   assert.match(html, /Abrir ruta en Google Maps/)
+})
+
+test('a removed stop leaves the route and the counts, and can be shown again', async () => {
+  const Route = await loadRoute()
+  const orders = [order(1), order(2, { total_amount: 300 })]
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders, hidden: { [today]: ['o1'] } }))
+  assert.match(html, /Hoy \(1\)/)
+  assert.match(html, /1 entrega · Cobrar C\$\s?300/)
+  assert.doesNotMatch(html, /#1</)
+  assert.match(html, /1 quitado de la ruta/)
+  const calls = []
+  const Direct = await loadRoute({ useState: initial => [initial, () => {}] })
+  const tree = Direct({ ...props, orders, hidden: { [today]: ['o1'] }, onHiddenChange: (...args) => calls.push(args) })
+  find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Quitar #2 de la ruta').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Volver a mostrar').props.onClick()
+  assert.deepEqual(calls, [[today, ['o1', 'o2']], [today, []]])
+})
+
+test('the embedded map draws the route from the first stop, or shows the only stop', () => {
+  const stops = routeStops([order(1), order(2, { delivery_location: '12.1,-86.2' }), order(3)], today, today)
+  assert.equal(routeEmbedUrl(stops, ''), null, 'no map without a key')
+  assert.equal(routeEmbedUrl([], 'KEY'), null)
+  const url = new URL(routeEmbedUrl(stops, 'KEY'))
+  assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/embed/v1/directions')
+  assert.equal(url.searchParams.get('key'), 'KEY')
+  assert.equal(url.searchParams.get('origin'), 'Dirección de prueba 1, Managua, Nicaragua')
+  assert.equal(url.searchParams.get('waypoints'), '12.1,-86.2')
+  assert.equal(url.searchParams.get('destination'), 'Dirección de prueba 3, Managua, Nicaragua')
+  assert.equal(url.searchParams.get('mode'), 'driving')
+  const one = new URL(routeEmbedUrl(stops.slice(0, 1), 'KEY'))
+  assert.equal(one.pathname, '/maps/embed/v1/place')
+  assert.equal(one.searchParams.get('q'), 'Dirección de prueba 1, Managua, Nicaragua')
+})
+
+test('the route screen embeds the map when a key is set, and says what is missing otherwise', async () => {
+  const Route = await loadRoute()
+  const orders = [order(1), order(2)]
+  const withKey = renderToStaticMarkup(React.createElement(Route, { ...props, orders, mapsKey: 'KEY' }))
+  assert.match(withKey, /<iframe[^>]*title="Mapa de la ruta"[^>]*src="https:\/\/www\.google\.com\/maps\/embed\/v1\/directions\?/)
+  assert.match(withKey, /referrerPolicy="no-referrer-when-downgrade"|referrerpolicy="no-referrer-when-downgrade"/i)
+  const withoutKey = renderToStaticMarkup(React.createElement(Route, { ...props, orders }))
+  assert.doesNotMatch(withoutKey, /<iframe/)
+  assert.match(withoutKey, /Falta configurar la llave de Google Maps para ver el mapa aquí\./)
 })

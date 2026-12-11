@@ -28,6 +28,7 @@ const JoyeriaProducts = lazy(() => import('./pages/joyeria/Products'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const PublicFilamentColors = lazy(() => import('./pages/PublicFilamentColors'))
 const Notes = lazy(() => import('./pages/Notes'))
+const DeliveryRoutePage = lazy(() => import('./pages/DeliveryRoutePage'))
 
 // Tab → per-business component. Falls back to the Magic Arte screen for any
 // business without its own variant yet.
@@ -120,6 +121,7 @@ export default function App() {
                 <Route path='/admin/:business/products' element={<BusinessProducts />} />
                 <Route path='/admin/:business/inventory' element={<BusinessScopedPage page={Inventory} />} />
                 <Route path='/admin/:business/notes' element={<BusinessScopedPage page={Notes} />} />
+                <Route path='/admin/:business/route' element={<BusinessScopedPage page={DeliveryRoutePage} />} />
                 <Route path='/admin/:business/clients' element={<BusinessScopedPage page={Clients} />} />
                 <Route path='/admin/:business/finances' element={<BusinessScopedPage page={Finances} />} />
                 <Route path='/admin/all/inventory' element={<Navigate to='/admin/magicarte/inventory' replace />} />

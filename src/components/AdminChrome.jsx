@@ -7,6 +7,7 @@ import { storefrontHomePath } from '../utils/storefrontRoutes.js'
 
 const TABS = [
   { tab: 'orders', label: 'Pedidos', icon: 'M7 3h10a2 2 0 012 2v14l-3-2-4 2-4-2-3 2V5a2 2 0 012-2zm2 5h6m-6 4h4' },
+  { tab: 'route', label: 'Ruta', icon: 'M9 20l-5.5-2.5V4L9 6.5m0 13.5l6-2.5M9 20V6.5m6 11V4m0 13.5l5.5 2.5V6.5L15 4M9 6.5L15 4' },
   { tab: 'finances', label: 'Finanzas', icon: 'M12 2v20m5-16.5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' },
   { tab: 'products', label: 'Productos', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
   { tab: 'inventory', label: 'Inventario', icon: 'M4 7.5L12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5m8-4.5L12 12m0 9v-9' },

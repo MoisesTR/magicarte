@@ -17,10 +17,10 @@ test('every delivery countdown in the orders page uses the shared chip with the 
   assert.match(board.slice(0, 2500), /<DeliveryCountdown /, 'the board tooltip stays inside the card')
 })
 
-test('the admin menu lists Pedidos, Finanzas, Productos, Inventario, Clientes and Notas in that order', async () => {
+test('the admin menu lists Pedidos, Ruta, Finanzas, Productos, Inventario, Clientes and Notas in that order', async () => {
   const source = await readFile(new URL('../src/components/AdminChrome.jsx', import.meta.url), 'utf8')
   const labels = [...source.matchAll(/\{ tab: '[a-z]+', label: '([^']+)'/g)].map(match => match[1])
-  assert.deepEqual(labels, ['Pedidos', 'Finanzas', 'Productos', 'Inventario', 'Clientes', 'Notas'])
+  assert.deepEqual(labels, ['Pedidos', 'Ruta', 'Finanzas', 'Productos', 'Inventario', 'Clientes', 'Notas'])
 })
 
 test('the orders page drops the management header and stat tiles but keeps the design filter chips', async () => {

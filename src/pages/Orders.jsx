@@ -11,8 +11,7 @@ import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import DesignGallery from '../components/DesignGallery'
 import DeliveryCountdown from '../components/DeliveryCountdown'
-import DeliveryRoute from '../components/DeliveryRoute'
-import { keepRouteDays, parseRouteOrder, stopMapUrl } from '../utils/deliveryRoute'
+import { stopMapUrl } from '../utils/deliveryRoute'
 import { activePrintBatch, addOrderToBatch, mergePieceRows, missingPieces, parsePrintBatch, togglePrintBatch, withoutPieces } from '../utils/printBatch'
 import { createProductionPieces, markProductionPiecesDone } from '../data/productionPieces'
 import OrderNotePeek from '../components/OrderNotePeek'
@@ -59,7 +58,7 @@ import { SELLERS } from '../utils/constants'
 import { ACTIVE_BOARD_STATUSES, boardColumnsFor } from '../utils/orderBoard'
 import { orderComparator } from '../utils/orderSort'
 
-const VIEW_MODES = [['list', 'Lista'], ['board', 'Tablero'], ['designs', 'Diseños'], ['route', 'Ruta']]
+const VIEW_MODES = [['list', 'Lista'], ['board', 'Tablero'], ['designs', 'Diseños']]
 
 function readViewPreference(key) {
   try {
@@ -106,7 +105,6 @@ export default function Orders() {
   const [selectedOrders, setSelectedOrders] = useState(new Set())
   const [viewMode, setViewMode] = useState(() => VIEW_MODES.find(([mode]) => mode === readViewPreference('ordersViewMode'))?.[0] || 'list')
   const [printBatchIds, setPrintBatchIds] = useState(() => parsePrintBatch(readViewPreference('designPrintBatch')))
-  const [routeOrder, setRouteOrder] = useState(() => parseRouteOrder(readViewPreference('deliveryRouteOrder')))
   const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'detailed' ? 'detailed' : 'compact')
   const [showPiecesToProduce, setShowPiecesToProduce] = useState(() => {
     try {
@@ -1470,18 +1468,6 @@ export default function Orders() {
                 <div className='animate-spin rounded-full h-12 w-12 border-b-2 border-[#51c879] mx-auto mb-4'></div>
                 <p className='text-gray-600'>Cargando pedidos...</p>
               </div>
-            ) : viewMode === 'route' ? (
-              <DeliveryRoute
-                orders={orders}
-                today={today}
-                routeOrder={routeOrder}
-                onRouteOrderChange={(day, ids) => {
-                  const next = keepRouteDays({ ...routeOrder, [day]: ids }, [today, addDays(today, 1)])
-                  setRouteOrder(next)
-                  saveViewPreference('deliveryRouteOrder', JSON.stringify(next))
-                }}
-                onOpen={editOrder}
-              />
             ) : viewMode === 'designs' ? (
               <DesignGallery
                 orders={matchingOrders}

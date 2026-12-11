@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { addDays, moneyNIO } from '../utils/finance'
-import { MAX_ROUTE_STOPS, moveStop, routeMapsUrl, routeStops, sortStops, stopMapUrl, stopPlace } from '../utils/deliveryRoute'
+import { MAX_ROUTE_STOPS, moveStop, routeEmbedUrl, routeMapsUrl, routeStops, sortStops, stopMapUrl, stopPlace } from '../utils/deliveryRoute'
 import DeliveryCountdown from './DeliveryCountdown'
 
 const DAYS = [['today', 'Hoy'], ['tomorrow', 'Mañana']]
 
 const deliveriesLabel = count => (count === 1 ? '1 entrega' : `${count} entregas`)
 
-function Stop({ stop, index, total, today, onMove, onOpen }) {
+function Stop({ stop, index, total, today, onMove, onRemove, onOpen }) {
   const { order } = stop
   const mapUrl = stopMapUrl(stop)
   return (
@@ -37,22 +37,33 @@ function Stop({ stop, index, total, today, onMove, onOpen }) {
       <div className='flex shrink-0 flex-col gap-1'>
         <button type='button' aria-label={`Subir #${order.order_number}`} disabled={index === 0} onClick={() => onMove(stop.id, -1)} className='flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-30'>↑</button>
         <button type='button' aria-label={`Bajar #${order.order_number}`} disabled={index === total - 1} onClick={() => onMove(stop.id, 1)} className='flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-30'>↓</button>
+        <button type='button' aria-label={`Quitar #${order.order_number} de la ruta`} onClick={() => onRemove(stop.id)} className='flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50'>✕</button>
       </div>
     </li>
   )
 }
 
 /** Home deliveries of today or tomorrow in an order the owner picks, with Google Maps links for the route. */
-export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderChange, onOpen }) {
+export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderChange, hidden = {}, onHiddenChange, onOpen, mapsKey = '' }) {
   const [dayKey, setDayKey] = useState('today')
   const dates = { today, tomorrow: addDays(today, 1) }
   const day = dates[dayKey]
-  const stops = sortStops(routeStops(orders, day, today), routeOrder[day])
+  const visibleStops = date => routeStops(orders, date, today).filter(stop => !(hidden[date] || []).includes(stop.id))
+  const stops = sortStops(visibleStops(day), routeOrder[day])
+  const removed = routeStops(orders, day, today).length - stops.length
   const collect = stops.reduce((sum, stop) => sum + stop.collect, 0)
   const mapsUrl = routeMapsUrl(stops)
+  const embedUrl = routeEmbedUrl(stops, mapsKey)
   const withAddress = stops.filter(stopPlace).length
   const missing = stops.length - withAddress
   const move = (id, delta) => onRouteOrderChange(day, moveStop(stops.map(stop => stop.id), id, delta))
+  const remove = id => onHiddenChange(day, [...(hidden[day] || []), id])
+  const removedNote = removed > 0 && (
+    <p className='flex flex-wrap items-center gap-2 text-xs text-gray-500'>
+      {removed === 1 ? '1 quitado de la ruta' : `${removed} quitados de la ruta`}
+      <button type='button' onClick={() => onHiddenChange(day, [])} className='font-semibold text-sky-700 underline'>Volver a mostrar</button>
+    </p>
+  )
 
   return (
     <div className='space-y-4'>
@@ -65,7 +76,7 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
             onClick={() => setDayKey(key)}
             className={`min-h-9 rounded-lg px-4 text-sm font-semibold ${dayKey === key ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
           >
-            {`${label} (${routeStops(orders, dates[key], today).length})`}
+            {`${label} (${visibleStops(dates[key]).length})`}
           </button>
         ))}
       </div>
@@ -87,18 +98,32 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
             {missing > 0 && (
               <p className='text-xs font-medium text-red-600'>{`${missing} sin dirección: no ${missing === 1 ? 'entra' : 'entran'} en la ruta del mapa.`}</p>
             )}
-            <p className='text-xs text-gray-500'>La ruta sale de su ubicación actual. Ordene las paradas con ↑ ↓; el orden se guarda en este dispositivo.</p>
+            <p className='text-xs text-gray-500'>La ruta sale de su ubicación actual. Ordene las paradas con ↑ ↓ o quítelas con ✕; se guarda en este dispositivo.</p>
+            {removedNote}
           </div>
+          {embedUrl ? (
+            <iframe
+              title='Mapa de la ruta'
+              src={embedUrl}
+              className='block h-80 w-full border-0 sm:h-96'
+              loading='lazy'
+              referrerPolicy='no-referrer-when-downgrade'
+              allowFullScreen
+            />
+          ) : withAddress > 0 && (
+            <p className='border-b border-gray-100 bg-gray-50 px-4 py-3 text-xs text-gray-500'>Falta configurar la llave de Google Maps para ver el mapa aquí.</p>
+          )}
           <ol className='divide-y divide-gray-100'>
             {stops.map((stop, index) => (
-              <Stop key={stop.id} stop={stop} index={index} total={stops.length} today={today} onMove={move} onOpen={onOpen} />
+              <Stop key={stop.id} stop={stop} index={index} total={stops.length} today={today} onMove={move} onRemove={remove} onOpen={onOpen} />
             ))}
           </ol>
         </section>
       ) : (
-        <p className='rounded-2xl bg-white px-4 py-6 text-center text-sm text-gray-500 shadow-soft'>
-          {`No hay entregas a domicilio para ${dayKey === 'today' ? 'hoy' : 'mañana'}.`}
-        </p>
+        <div className='space-y-2 rounded-2xl bg-white px-4 py-6 text-center shadow-soft'>
+          <p className='text-sm text-gray-500'>{`No hay entregas a domicilio para ${dayKey === 'today' ? 'hoy' : 'mañana'}.`}</p>
+          {removedNote}
+        </div>
       )}
     </div>
   )

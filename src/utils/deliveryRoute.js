@@ -2,16 +2,17 @@
 // on this device, with Google Maps links built from the written address.
 import { getOrderChargeTotal, getPaymentSummary } from './orderPayments.js'
 
-const OFF_ROUTE = ['completed', 'canceled']
+// Only orders already confirmed, being made or ready go out; gifts are not delivered on the route.
+const ON_ROUTE = ['confirmed', 'in_progress', 'ready']
 const OTHER_CITY = /managua|masaya|granada|le[oó]n|tipitapa|sandino|jinotepe|carazo|estel[ií]|matagalpa|chinandega|rivas|boaco|chontales|juigalpa/i
 
 /** Google Maps takes the current location plus up to 10 stops in a shared route. */
 export const MAX_ROUTE_STOPS = 10
 
-/** Home deliveries due that day (overdue ones count as today), by order number. */
+/** Confirmed, in progress and ready home deliveries due that day (overdue ones count as today), gifts aside, by order number. */
 export function routeStops(orders = [], day, today) {
   return orders
-    .filter(order => order.delivery_method === 'delivery' && !OFF_ROUTE.includes(order.status) && order.estimated_delivery_date)
+    .filter(order => order.delivery_method === 'delivery' && ON_ROUTE.includes(order.status) && !order.is_gift && order.estimated_delivery_date)
     .filter(order => (day === today ? order.estimated_delivery_date <= today : order.estimated_delivery_date === day))
     .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
     .map(order => ({
@@ -96,4 +97,14 @@ export function routeMapsUrl(stops) {
   const params = new URLSearchParams({ api: '1', travelmode: 'driving', destination: places.at(-1) })
   if (places.length > 1) params.set('waypoints', places.slice(0, -1).join('|'))
   return `https://www.google.com/maps/dir/?${params.toString().replace(/\+/g, '%20')}`
+}
+
+/** Google Maps Embed URL for the route (free, needs a key): directions from the first stop, or the only stop; null without key or places. */
+export function routeEmbedUrl(stops, key) {
+  const places = stops.map(stopPlace).filter(Boolean).slice(0, MAX_ROUTE_STOPS)
+  if (!key || !places.length) return null
+  if (places.length === 1) return `https://www.google.com/maps/embed/v1/place?${new URLSearchParams({ key, q: places[0] })}`
+  const params = new URLSearchParams({ key, origin: places[0], destination: places.at(-1), mode: 'driving' })
+  if (places.length > 2) params.set('waypoints', places.slice(1, -1).join('|'))
+  return `https://www.google.com/maps/embed/v1/directions?${params}`
 }
