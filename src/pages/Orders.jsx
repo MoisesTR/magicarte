@@ -10,7 +10,8 @@ import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orde
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import DesignGallery from '../components/DesignGallery'
-import { activePrintBatch, parsePrintBatch, togglePrintBatch } from '../utils/printBatch'
+import { activePrintBatch, addOrderToBatch, mergePieceRows, missingPieces, parsePrintBatch, togglePrintBatch, withoutPieces } from '../utils/printBatch'
+import { createProductionPieces, markProductionPiecesDone } from '../data/productionPieces'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
 import OrderCompactRow from '../components/OrderCompactRow'
@@ -699,11 +700,34 @@ export default function Orders() {
     }
   }
 
-  // The machine batch lives on this device only; finished orders drop out of it on their own.
+  // The machine batch holds piece ids on this device only; done pieces drop out of it on their own.
   const printBatch = activePrintBatch(printBatchIds, orders)
   const changePrintBatch = ids => {
     setPrintBatchIds(ids)
     saveViewPreference('designPrintBatch', JSON.stringify(ids))
+  }
+
+  const addToPrintBatch = async order => {
+    const result = await addOrderToBatch({ order, ids: printBatch.ids, businessId: currentBusinessId, createPieces: createProductionPieces })
+    if (result.error) {
+      toast.error('No se pudo crear la lista de piezas: ' + result.error.message)
+      return
+    }
+    if (result.created) setOrderPieces(order.id, result.created)
+    changePrintBatch(result.ids)
+  }
+
+  const removeFromPrintBatch = order => changePrintBatch(withoutPieces(printBatch.ids, missingPieces(order).map(piece => String(piece.id))))
+
+  const markPrintBatchPrinted = async ids => {
+    const { data, error } = await markProductionPiecesDone(ids, currentBusinessId)
+    if (error) {
+      toast.error('No se pudo marcar la tanda: ' + error.message)
+      return
+    }
+    setOrders(prev => mergePieceRows(prev, data || []))
+    changePrintBatch(withoutPieces(printBatch.ids, ids))
+    toast.success(ids.length === 1 ? '1 pieza marcada como hecha' : `${ids.length} piezas marcadas como hechas`)
   }
 
   const setOrderPieces = (orderId, pieces) => setOrders(prev => patchOrder(prev, orderId, { order_production_pieces: pieces }))
@@ -1459,8 +1483,11 @@ export default function Orders() {
                 onAdvance={updateOrderDesign}
                 onOpen={editOrder}
                 printBatch={printBatch}
-                onToggleBatch={order => changePrintBatch(togglePrintBatch(printBatch.ids, String(order.id)))}
+                onAddToBatch={addToPrintBatch}
+                onRemoveFromBatch={removeFromPrintBatch}
+                onTogglePiece={id => changePrintBatch(togglePrintBatch(printBatch.ids, id))}
                 onClearBatch={() => changePrintBatch([])}
+                onMarkPrinted={markPrintBatchPrinted}
                 businessId={currentBusinessId}
                 onPiecesChange={setOrderPieces}
               />

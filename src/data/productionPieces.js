@@ -32,3 +32,8 @@ export async function replaceProductionPieces(orderId, pieces, businessId) {
 export function updateProductionPiece(id, fields, businessId) {
   return supabase.from(TABLE.ORDER_PRODUCTION_PIECES).update(fields).eq('id', id).eq('business_id', businessId).select(PIECE_COLUMNS).single()
 }
+
+/** Mark several pieces done at once, e.g. a printed machine batch. Returns the stored pieces. */
+export function markProductionPiecesDone(ids, businessId, doneAt = new Date().toISOString()) {
+  return supabase.from(TABLE.ORDER_PRODUCTION_PIECES).update({ done: true, done_at: doneAt }).in('id', ids).eq('business_id', businessId).select(PIECE_COLUMNS)
+}

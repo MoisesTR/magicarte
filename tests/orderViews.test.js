@@ -237,19 +237,22 @@ test('the designs view gets the searched orders, today and the design updater', 
   assert.equal(typeof gallery.props.onOpen, 'function')
 })
 
-test('the designs view keeps a machine batch on this device', async () => {
+test('the designs view keeps a machine batch of pieces on this device', async () => {
   const saved = []
-  const first = fixture(1, { follow_up_reason: 'design_approved', order_items: [{ quantity: 2 }] })
-  const second = fixture(2, { follow_up_reason: 'design_todo', order_items: [{ quantity: 1 }] })
-  const storage = { getItem: key => (key === 'designPrintBatch' ? '["1"]' : null), setItem: (key, value) => saved.push([key, value]) }
-  const { tree, updates } = await ordersView({ orders: [first, second], viewMode: 'designs' }, storage)
+  const pieces = [{ id: 'p1', label: 'Luna', done: false }, { id: 'p2', label: 'Max', done: false }]
+  const first = fixture(1, { follow_up_reason: 'design_approved', order_items: [{ quantity: 2 }], order_production_pieces: pieces })
+  const storage = { getItem: key => (key === 'designPrintBatch' ? '["p1"]' : null), setItem: (key, value) => saved.push([key, value]) }
+  const { tree, updates } = await ordersView({ orders: [first], viewMode: 'designs' }, storage)
   const gallery = pathTo(tree, node => node.type === Gallery).at(-1)
-  assert.deepEqual(gallery.props.printBatch.ids, ['1'])
-  assert.equal(gallery.props.printBatch.pieces, 2)
+  assert.deepEqual(gallery.props.printBatch.ids, ['p1'])
+  assert.equal(gallery.props.printBatch.pieces, 1)
   assert.equal(gallery.props.businessId, 1)
-  assert.equal(typeof gallery.props.onPiecesChange, 'function')
-  gallery.props.onToggleBatch(second)
-  assert.deepEqual(updates.get('printBatchIds'), ['1', '2'])
+  for (const handler of ['onAddToBatch', 'onRemoveFromBatch', 'onMarkPrinted', 'onPiecesChange']) {
+    assert.equal(typeof gallery.props[handler], 'function', handler)
+  }
+  gallery.props.onTogglePiece('p2')
+  assert.deepEqual(updates.get('printBatchIds'), ['p1', 'p2'])
+  gallery.props.onRemoveFromBatch(first)
   gallery.props.onClearBatch()
-  assert.deepEqual(saved, [['designPrintBatch', '["1","2"]'], ['designPrintBatch', '[]']])
+  assert.deepEqual(saved, [['designPrintBatch', '["p1","p2"]'], ['designPrintBatch', '[]'], ['designPrintBatch', '[]']])
 })
