@@ -14,6 +14,7 @@ const fixture = (order_number, fields = {}) => ({
 })
 const Receipt = () => React.createElement('button', null, 'Comprobante')
 const CompactRow = () => null
+const Gallery = () => null
 
 function pathTo(tree, predicate, ancestors = []) {
   if (Array.isArray(tree)) return tree.map(child => pathTo(child, predicate, ancestors)).find(Boolean)
@@ -38,6 +39,7 @@ async function load(path) {
 function resolveImport(name) {
   if (name.endsWith('/OrderReceiptButton')) return Receipt
   if (name.endsWith('/OrderCompactRow')) return CompactRow
+  if (name.endsWith('/DesignGallery')) return Gallery
   if (name.endsWith('/finance')) return { ...require('../src/utils/finance.js'), nicaraguaToday: () => '2026-12-10' }
   if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
   if (name.includes('/components/') || name.includes('/data/')) return () => null
@@ -194,4 +196,43 @@ test('a board receipt cannot reach the editor or sit inside desktop or touch dra
   assert.equal(updates.has('editingOrder'), false)
   const dragBody = pathTo(tree, node => node.props.draggable && node.props.onTouchStart)?.at(-1)
   assert.ok(dragBody, 'order body still supports both types of drag')
+})
+
+const viewButtons = tree => {
+  const buttons = []
+  const walk = node => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!React.isValidElement(node)) return
+    if (node.type === 'button' && 'aria-pressed' in node.props) buttons.push(node)
+    walk(node.props.children)
+  }
+  walk(tree)
+  return buttons
+}
+
+test('the orders page switches between list, board and designs views and remembers the choice', async () => {
+  const saved = []
+  const { tree, updates } = await ordersView({ viewMode: 'designs' }, { getItem: () => null, setItem: (key, value) => saved.push([key, value]) })
+  const buttons = viewButtons(tree)
+  assert.deepEqual(buttons.map(b => b.props.children), ['Lista', 'Tablero', 'Diseños'])
+  assert.deepEqual(buttons.map(b => b.props['aria-pressed']), [false, false, true])
+  buttons[1].props.onClick()
+  assert.equal(updates.get('viewMode'), 'board')
+  assert.deepEqual(saved, [['ordersViewMode', 'board']])
+})
+
+test('a saved designs preference opens the designs view', async () => {
+  const { tree } = await ordersView({}, { getItem: key => key === 'ordersViewMode' ? 'designs' : null, setItem() {} })
+  assert.ok(pathTo(tree, node => node.type === Gallery), 'renders the design gallery')
+})
+
+test('the designs view gets the searched orders, today and the design updater', async () => {
+  const match = fixture(1, { follow_up_reason: 'design_todo' })
+  const other = fixture(2, { customer_name: 'Otra persona', follow_up_reason: 'design_todo' })
+  const { tree } = await ordersView({ orders: [match, other], viewMode: 'designs', searchQuery: 'cliente' })
+  const gallery = pathTo(tree, node => node.type === Gallery).at(-1)
+  assert.deepEqual(gallery.props.orders, [match])
+  assert.equal(gallery.props.today, '2026-12-10')
+  assert.equal(typeof gallery.props.onAdvance, 'function')
+  assert.equal(typeof gallery.props.onOpen, 'function')
 })

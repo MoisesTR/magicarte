@@ -9,6 +9,7 @@ import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
+import DesignGallery from '../components/DesignGallery'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
 import OrderCompactRow from '../components/OrderCompactRow'
@@ -53,6 +54,8 @@ import { SELLERS } from '../utils/constants'
 import { ACTIVE_BOARD_STATUSES, boardColumnsFor } from '../utils/orderBoard'
 import { orderComparator } from '../utils/orderSort'
 
+const VIEW_MODES = [['list', 'Lista'], ['board', 'Tablero'], ['designs', 'Diseños']]
+
 function readViewPreference(key) {
   try {
     return localStorage.getItem(key)
@@ -96,7 +99,7 @@ export default function Orders() {
   const [filterPriority, setFilterPriority] = useState('all')
   const [sortBy, setSortBy] = useState('created_at')
   const [selectedOrders, setSelectedOrders] = useState(new Set())
-  const [viewMode, setViewMode] = useState(() => readViewPreference('ordersViewMode') === 'board' ? 'board' : 'list')
+  const [viewMode, setViewMode] = useState(() => VIEW_MODES.find(([mode]) => mode === readViewPreference('ordersViewMode'))?.[0] || 'list')
   const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'detailed' ? 'detailed' : 'compact')
   const [showPiecesToProduce, setShowPiecesToProduce] = useState(() => {
     try {
@@ -1260,12 +1263,19 @@ export default function Orders() {
                       {listDensity === 'compact' ? 'Vista detallada' : 'Vista compacta'}
                     </button>
                   )}
-                  <button
-                    onClick={() => { const next = viewMode === 'list' ? 'board' : 'list'; setViewMode(next); saveViewPreference('ordersViewMode', next) }}
-                    className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors ${viewMode === 'board' ? 'bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'}`}
-                  >
-                    {viewMode === 'board' ? 'Vista Lista' : 'Vista Tablero'}
-                  </button>
+                  <div className='inline-flex gap-1 rounded-xl border border-gray-200 bg-white p-1'>
+                    {VIEW_MODES.map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type='button'
+                        aria-pressed={viewMode === mode}
+                        onClick={() => { setViewMode(mode); saveViewPreference('ordersViewMode', mode) }}
+                        className={`min-h-9 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${viewMode === mode ? 'bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1433,6 +1443,8 @@ export default function Orders() {
                 <div className='animate-spin rounded-full h-12 w-12 border-b-2 border-[#51c879] mx-auto mb-4'></div>
                 <p className='text-gray-600'>Cargando pedidos...</p>
               </div>
+            ) : viewMode === 'designs' ? (
+              <DesignGallery orders={matchingOrders} today={today} onAdvance={updateOrderDesign} onOpen={editOrder} />
             ) : viewMode === 'board' ? (
               /* Kanban Board */
               <div className='min-w-0 space-y-3'>

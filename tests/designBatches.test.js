@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { designBatches } from '../src/utils/orderDesign.js'
+
+const today = '2026-12-10'
+const order = (order_number, follow_up_reason, estimated_delivery_date, status = 'confirmed') =>
+  ({ id: String(order_number), order_number, status, follow_up_reason, estimated_delivery_date })
+
+const numbers = (batch) => batch.orders.map(o => o.order_number)
+
+test('pending designs are grouped into today, tomorrow, later and undated batches', () => {
+  const { batches } = designBatches([
+    order(1, 'design_todo', '2026-12-10'),
+    order(2, 'design_in_progress', '2026-12-11'),
+    order(3, 'design_todo', '2026-12-15'),
+    order(4, 'design_todo', null),
+  ], today)
+  assert.deepEqual(batches.map(b => b.key), ['today', 'tomorrow', 'later', 'undated'])
+  assert.deepEqual(batches.map(b => b.label), ['Para hoy', 'Para mañana', 'Próximos días', 'Sin fecha de entrega'])
+  assert.deepEqual(batches.map(numbers), [[1], [2], [3], [4]])
+})
+
+test('overdue designs join the today batch, earliest delivery first', () => {
+  const { batches } = designBatches([
+    order(5, 'design_todo', '2026-12-10'),
+    order(6, 'design_todo', '2026-12-08'),
+    order(7, 'design_in_progress', '2026-12-09'),
+  ], today)
+  assert.deepEqual(numbers(batches[0]), [6, 7, 5])
+})
+
+test('approved, closed and non-design orders stay out of the batches; approved are only counted', () => {
+  const { batches, approved } = designBatches([
+    order(1, 'design_approved', '2026-12-10'),
+    order(2, 'design_approved', '2026-12-12'),
+    order(3, 'design_todo', '2026-12-10', 'completed'),
+    order(4, 'design_todo', '2026-12-10', 'canceled'),
+    order(5, 'design_approved', '2026-12-10', 'completed'),
+    order(6, null, '2026-12-10'),
+    order(7, 'deposit_request', '2026-12-10'),
+  ], today)
+  assert.equal(approved, 2)
+  assert.deepEqual(batches.flatMap(numbers), [])
+})
+
+test('orders on the same day keep their order number order', () => {
+  const { batches } = designBatches([
+    order(12, 'design_todo', '2026-12-11'),
+    order(9, 'design_in_progress', '2026-12-11'),
+  ], today)
+  assert.deepEqual(numbers(batches[1]), [9, 12])
+})

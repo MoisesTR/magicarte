@@ -1,3 +1,5 @@
+import { addDays } from './finance.js'
+
 // Design approval for orders that need a custom design before production.
 // Stored in the orders' existing follow_up_reason column (follow_up_date is
 // cleared for design states), so other follow-up values are left untouched:
@@ -60,4 +62,36 @@ export function matchesDesignFilter(order, filter) {
 /** Current stored design columns, to put back if a quick change fails to save. */
 export function designSnapshot(order) {
   return { follow_up_reason: order?.follow_up_reason ?? null, follow_up_date: order?.follow_up_date ?? null }
+}
+
+const BATCHES = [
+  ['today', 'Para hoy'],
+  ['tomorrow', 'Para mañana'],
+  ['later', 'Próximos días'],
+  ['undated', 'Sin fecha de entrega'],
+]
+
+function batchKey(date, today) {
+  if (!date) return 'undated'
+  if (date <= today) return 'today'
+  return date === addDays(today, 1) ? 'tomorrow' : 'later'
+}
+
+const byDeliveryThenNumber = (a, b) =>
+  (a.estimated_delivery_date || '').localeCompare(b.estimated_delivery_date || '') || (a.order_number || 0) - (b.order_number || 0)
+
+/** Open orders still needing a design, grouped by delivery day (overdue counts as today); approved ones are only counted. */
+export function designBatches(orders = [], today) {
+  const grouped = Object.fromEntries(BATCHES.map(([key]) => [key, []]))
+  let approved = 0
+  for (const order of orders) {
+    if (CLOSED_STATUSES.includes(order.status)) continue
+    const state = designState(order)
+    if (state === 'design_approved') approved += 1
+    else if (state) grouped[batchKey(order.estimated_delivery_date, today)].push(order)
+  }
+  return {
+    batches: BATCHES.map(([key, label]) => ({ key, label, orders: grouped[key].sort(byDeliveryThenNumber) })),
+    approved,
+  }
 }
