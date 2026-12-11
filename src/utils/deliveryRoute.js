@@ -100,18 +100,32 @@ export function locationCoordinates(text) {
   return match ? `${match[1]},${match[2]}` : null
 }
 
-/** Where a stop is for the route: its pin's coordinates, else its written address; null when neither. */
-export function stopPlace(stop) {
-  return locationCoordinates(stop.location) || (stop.address ? mapsQuery(stop.address) : null)
+const MAP_LINK = /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|(?:www\.)?google\.[a-z.]+\/maps)\S*/i
+
+/** A map link pasted inside the written address, and the written part without it. */
+function splitAddress(address) {
+  const text = String(address || '')
+  const match = text.match(MAP_LINK)
+  if (!match) return { link: '', written: text.trim() }
+  const written = text.replace(match[0], '').replace(/\s{2,}/g, ' ').replace(/[\s,:(-]+$/, '').trim()
+  return { link: match[0].replace(/[)\].,;]+$/, ''), written }
 }
 
-/** The map for one stop: the pasted link as is, a search for its coordinates, or a search for its address. */
+/** Where a stop is for the route: its pin's coordinates, a map link's coordinates in the address, else the written address; null when none. */
+export function stopPlace(stop) {
+  const { link, written } = splitAddress(stop.address)
+  return locationCoordinates(stop.location) || (link && locationCoordinates(link)) || (written ? mapsQuery(written) : null)
+}
+
+/** The map for one stop: the pasted link as is, a search for its coordinates, a link in the address, or a search for the address. */
 export function stopMapUrl(stop) {
   const location = String(stop.location || '').trim()
   if (/^https?:\/\//i.test(location)) return location
   const coordinates = locationCoordinates(location)
   if (coordinates) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`
-  return stop.address ? mapsSearchUrl(stop.address) : null
+  const { link, written } = splitAddress(stop.address)
+  if (link) return link
+  return written ? mapsSearchUrl(written) : null
 }
 
 /** Directions from the current location through the stops with a place; null when none has one. */

@@ -7,7 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
-  locationCoordinates, stopMapUrl, routeEmbedUrl, routeRangeStops, routeRangeKey, routeRangeKeys,
+  locationCoordinates, stopMapUrl, stopPlace, routeEmbedUrl, routeRangeStops, routeRangeKey, routeRangeKeys,
 } from '../src/utils/deliveryRoute.js'
 
 const require = createRequire(import.meta.url)
@@ -277,4 +277,18 @@ test('the route screen offers the next 2 days and saves its order apart', async 
   assert.deepEqual(calls, [[`2d:${today}`, ['o2', 'o1']]])
   const empty = await loadRoute({ useState: () => ['two', () => {}] })
   assert.match(renderToStaticMarkup(React.createElement(empty, { ...props, orders: [] })), /No hay entregas a domicilio para los próximos 2 días\./)
+})
+
+test('a map link written inside the address is used for the pin, the map and the route', () => {
+  const [inText, shortInText, plain] = routeStops([
+    order(1, { delivery_address: 'Ubicación compartida por WhatsApp: Lugar de prueba, Managua (https://maps.google.com/?q=12.134403228759766,-86.30532836914062)' }),
+    order(2, { delivery_address: 'Casa de prueba https://maps.app.goo.gl/AbCdEf123' }),
+    order(3, { delivery_address: 'Km 12.5, carretera de prueba' }),
+  ], today, today)
+  assert.equal(stopPlace(inText), '12.134403228759766,-86.30532836914062')
+  assert.equal(stopMapUrl(inText), 'https://maps.google.com/?q=12.134403228759766,-86.30532836914062')
+  assert.equal(stopMapUrl(shortInText), 'https://maps.app.goo.gl/AbCdEf123')
+  assert.equal(stopPlace(shortInText), 'Casa de prueba, Managua, Nicaragua', 'a short link has no coordinates, so the written part is searched')
+  assert.equal(stopPlace(plain), 'Km 12.5, carretera de prueba, Managua, Nicaragua', 'numbers in a plain address are not read as coordinates')
+  assert.equal(stopPlace(order(4, { delivery_address: 'https://maps.app.goo.gl/AbCdEf123' }) && routeStops([order(4, { delivery_address: 'https://maps.app.goo.gl/AbCdEf123' })], today, today)[0]), null, 'a bare short link gives no place for the route')
 })
