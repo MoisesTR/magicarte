@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import AdminLogin from '../components/AdminLogin'
 import DeliveryRoute from '../components/DeliveryRoute'
+import RouteLocationModal from '../components/RouteLocationModal'
 import { supabase } from '../config/supabaseClient'
 import { useBusiness } from '../context/BusinessContext'
-import { fetchOrdersForBusiness } from '../data/orders'
+import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
 import { addDays, nicaraguaToday } from '../utils/finance'
 import { keepRouteDays, parseRouteOrder } from '../utils/deliveryRoute'
 
@@ -38,6 +39,7 @@ export default function DeliveryRoutePage() {
   const [loading, setLoading] = useState(true)
   const [routeOrder, setRouteOrder] = useState(() => readSaved('deliveryRouteOrder'))
   const [hidden, setHidden] = useState(() => readSaved('deliveryRouteHidden'))
+  const [editingLocation, setEditingLocation] = useState(null)
   const today = nicaraguaToday()
 
   useEffect(() => {
@@ -64,6 +66,18 @@ export default function DeliveryRoutePage() {
     const next = keepRouteDays({ ...saved, [day]: ids }, [today, addDays(today, 1)])
     setSaved(next)
     save(key, next)
+  }
+
+  const saveLocation = async (fields) => {
+    const order = editingLocation
+    const { error } = await updateOrder(order.id, fields)
+    if (error) {
+      toast.error('No se pudo guardar la dirección: ' + error.message)
+      return
+    }
+    setOrders(orders.map(row => (row.id === order.id ? { ...row, ...fields } : row)))
+    setEditingLocation(null)
+    toast.success(`Dirección de #${order.order_number} guardada`)
   }
 
   if (checkingAuth) {
@@ -95,7 +109,11 @@ export default function DeliveryRoutePage() {
             onHiddenChange={changeDay(hidden, setHidden, 'deliveryRouteHidden')}
             onOpen={order => navigate(`/admin/${currentBusiness.slug}/orders?order=${order.id}`)}
             mapsKey={MAPS_EMBED_KEY}
+            onEditLocation={setEditingLocation}
           />
+        )}
+        {editingLocation && (
+          <RouteLocationModal key={editingLocation.id} order={editingLocation} onSave={saveLocation} onClose={() => setEditingLocation(null)} />
         )}
       </div>
     </div>

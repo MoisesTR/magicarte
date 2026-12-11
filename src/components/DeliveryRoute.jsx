@@ -7,7 +7,7 @@ const DAYS = [['today', 'Hoy'], ['tomorrow', 'Mañana']]
 
 const deliveriesLabel = count => (count === 1 ? '1 entrega' : `${count} entregas`)
 
-function Stop({ stop, index, total, today, onMove, onRemove, onOpen }) {
+function Stop({ stop, index, total, today, onMove, onRemove, onOpen, onEditLocation }) {
   const { order } = stop
   const mapUrl = stopMapUrl(stop)
   return (
@@ -29,6 +29,7 @@ function Stop({ stop, index, total, today, onMove, onRemove, onOpen }) {
           {stop.phone && (
             <a href={`tel:${stop.phone}`} className='min-h-8 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50'>📞 {stop.phone}</a>
           )}
+          <button type='button' aria-label={`Editar dirección de #${order.order_number}`} onClick={() => onEditLocation(order)} className='min-h-8 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50'>✏️ Dirección</button>
           {mapUrl && (
             <a href={mapUrl} target='_blank' rel='noopener noreferrer' className='min-h-8 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-50'>📍 Ver en mapa</a>
           )}
@@ -44,7 +45,7 @@ function Stop({ stop, index, total, today, onMove, onRemove, onOpen }) {
 }
 
 /** Home deliveries of today or tomorrow in an order the owner picks, with Google Maps links for the route. */
-export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderChange, hidden = {}, onHiddenChange, onOpen, mapsKey = '' }) {
+export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderChange, hidden = {}, onHiddenChange, onOpen, onEditLocation, mapsKey = '' }) {
   const [dayKey, setDayKey] = useState('today')
   const dates = { today, tomorrow: addDays(today, 1) }
   const day = dates[dayKey]
@@ -115,7 +116,7 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
           )}
           <ol className='divide-y divide-gray-100'>
             {stops.map((stop, index) => (
-              <Stop key={stop.id} stop={stop} index={index} total={stops.length} today={today} onMove={move} onRemove={remove} onOpen={onOpen} />
+              <Stop key={stop.id} stop={stop} index={index} total={stops.length} today={today} onMove={move} onRemove={remove} onOpen={onOpen} onEditLocation={onEditLocation} />
             ))}
           </ol>
         </section>

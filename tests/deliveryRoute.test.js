@@ -100,7 +100,7 @@ async function loadRoute(hooks = null) {
   })
 }
 
-const props = { today, routeOrder: {}, onRouteOrderChange() {}, hidden: {}, onHiddenChange() {}, onOpen() {} }
+const props = { today, routeOrder: {}, onRouteOrderChange() {}, hidden: {}, onHiddenChange() {}, onOpen() {}, onEditLocation() {} }
 
 function find(tree, predicate) {
   if (Array.isArray(tree)) { for (const child of tree) { const hit = find(child, predicate); if (hit) return hit } return null }
@@ -234,4 +234,12 @@ test('the route screen embeds the map when a key is set, and says what is missin
   const withoutKey = renderToStaticMarkup(React.createElement(Route, { ...props, orders }))
   assert.doesNotMatch(withoutKey, /<iframe/)
   assert.match(withoutKey, /Falta configurar la llave de Google Maps para ver el mapa aquí\./)
+})
+
+test('each stop has a button to edit its address and map link', async () => {
+  const edited = []
+  const Route = await loadRoute({ useState: initial => [initial, () => {}] })
+  const tree = Route({ ...props, orders: [order(1)], onEditLocation: o => edited.push(o.id) })
+  find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Editar dirección de #1').props.onClick()
+  assert.deepEqual(edited, ['o1'])
 })
