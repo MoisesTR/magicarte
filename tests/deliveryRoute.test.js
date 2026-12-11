@@ -7,7 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
-  locationCoordinates, stopMapUrl, routeEmbedUrl,
+  locationCoordinates, stopMapUrl, routeEmbedUrl, routeRangeStops, routeRangeKey, routeRangeKeys,
 } from '../src/utils/deliveryRoute.js'
 
 const require = createRequire(import.meta.url)
@@ -242,4 +242,39 @@ test('each stop has a button to edit its address and map link', async () => {
   const tree = Route({ ...props, orders: [order(1)], onEditLocation: o => edited.push(o.id) })
   find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Editar dirección de #1').props.onClick()
   assert.deepEqual(edited, ['o1'])
+})
+
+test('the next 2 days range joins overdue, today and tomorrow, each day by order number', () => {
+  const orders = [
+    order(4, { estimated_delivery_date: tomorrow }), order(2), order(1, { estimated_delivery_date: '2026-12-08' }),
+    order(3, { estimated_delivery_date: tomorrow }), order(5, { estimated_delivery_date: '2026-12-12' }),
+  ]
+  const numbers = range => routeRangeStops(orders, range, today).map(s => s.order.order_number)
+  assert.deepEqual(numbers('today'), [1, 2])
+  assert.deepEqual(numbers('tomorrow'), [3, 4])
+  assert.deepEqual(numbers('two'), [1, 2, 3, 4])
+})
+
+test('each range keeps its own saved order, and only the current ranges are kept', () => {
+  assert.equal(routeRangeKey('today', today), today)
+  assert.equal(routeRangeKey('tomorrow', today), tomorrow)
+  assert.equal(routeRangeKey('two', today), `2d:${today}`)
+  assert.deepEqual(routeRangeKeys(today), [today, tomorrow, `2d:${today}`])
+})
+
+test('the route screen offers the next 2 days and saves its order apart', async () => {
+  const orders = [order(1), order(2, { estimated_delivery_date: tomorrow })]
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders }))
+  assert.match(html, /Hoy \(1\)/)
+  assert.match(html, /Mañana \(1\)/)
+  assert.match(html, /Próximos 2 días \(2\)/)
+  const calls = []
+  const Two = await loadRoute({ useState: () => ['two', () => {}] })
+  const tree = Two({ ...props, orders, onRouteOrderChange: (...args) => calls.push(args) })
+  assert.match(renderToStaticMarkup(tree), /2 entregas · /)
+  find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Subir #2').props.onClick()
+  assert.deepEqual(calls, [[`2d:${today}`, ['o2', 'o1']]])
+  const empty = await loadRoute({ useState: () => ['two', () => {}] })
+  assert.match(renderToStaticMarkup(React.createElement(empty, { ...props, orders: [] })), /No hay entregas a domicilio para los próximos 2 días\./)
 })

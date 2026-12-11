@@ -77,9 +77,10 @@ test('the stop order and the removed stops are kept on this device, for today an
   assert.deepEqual(route.props.hidden, { '2026-12-01': ['y'] })
   route.props.onRouteOrderChange(route.props.today, ['a'])
   route.props.onHiddenChange(route.props.today, ['b'])
-  assert.deepEqual(updates.get('routeOrder'), { [route.props.today]: ['a'] })
+  route.props.onRouteOrderChange(`2d:${route.props.today}`, ['c'])
+  assert.deepEqual(updates.get('routeOrder'), { [`2d:${route.props.today}`]: ['c'] }, 'the 2-day range is kept too')
   assert.deepEqual(updates.get('hidden'), { [route.props.today]: ['b'] })
-  assert.deepEqual(saved, [['deliveryRouteOrder', { [route.props.today]: ['a'] }], ['deliveryRouteHidden', { [route.props.today]: ['b'] }]])
+  assert.deepEqual(saved.slice(0, 2), [['deliveryRouteOrder', { [route.props.today]: ['a'] }], ['deliveryRouteHidden', { [route.props.today]: ['b'] }]])
 })
 
 test('the app has a route page for each business', async () => {

@@ -1,6 +1,7 @@
 // The delivery route: home deliveries of a day, in an order the owner picks
 // on this device, with Google Maps links built from the written address.
 import { getOrderChargeTotal, getPaymentSummary } from './orderPayments.js'
+import { addDays } from './finance.js'
 
 // Only orders already confirmed, being made or ready go out; gifts are not delivered on the route.
 const ON_ROUTE = ['confirmed', 'in_progress', 'ready']
@@ -24,6 +25,29 @@ export function routeStops(orders = [], day, today) {
       location: String(order.delivery_location || '').trim(),
       collect: getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance,
     }))
+}
+
+/** The ranges the route offers; the next 2 days joins today (overdue included) and tomorrow in one trip. */
+export const ROUTE_RANGES = [['today', 'Hoy'], ['tomorrow', 'Mañana'], ['two', 'Próximos 2 días']]
+
+/** Stops of a range: today, tomorrow, or both (today's first). */
+export function routeRangeStops(orders, range, today) {
+  const tomorrow = addDays(today, 1)
+  if (range === 'tomorrow') return routeStops(orders, tomorrow, today)
+  if (range === 'two') return [...routeStops(orders, today, today), ...routeStops(orders, tomorrow, today)]
+  return routeStops(orders, today, today)
+}
+
+/** Key a range's saved stop order and removed stops live under, so each range keeps its own. */
+export function routeRangeKey(range, today) {
+  if (range === 'tomorrow') return addDays(today, 1)
+  if (range === 'two') return `2d:${today}`
+  return today
+}
+
+/** Keys still worth keeping: the ranges as of today. */
+export function routeRangeKeys(today) {
+  return ROUTE_RANGES.map(([range]) => routeRangeKey(range, today))
 }
 
 /** Stops in the saved order; stops not saved yet follow in their own order. */

@@ -7,8 +7,8 @@ import RouteLocationModal from '../components/RouteLocationModal'
 import { supabase } from '../config/supabaseClient'
 import { useBusiness } from '../context/BusinessContext'
 import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
-import { addDays, nicaraguaToday } from '../utils/finance'
-import { keepRouteDays, parseRouteOrder } from '../utils/deliveryRoute'
+import { nicaraguaToday } from '../utils/finance'
+import { keepRouteDays, parseRouteOrder, routeRangeKeys } from '../utils/deliveryRoute'
 
 // Google Maps Embed API key (free, unlimited); restrict it to this site's domain in Google Cloud.
 const MAPS_EMBED_KEY = import.meta.env?.VITE_GOOGLE_MAPS_EMBED_KEY || ''
@@ -29,7 +29,7 @@ function save(key, value) {
   }
 }
 
-/** The delivery route on its own page: today's and tomorrow's home deliveries. */
+/** The delivery route on its own page: home deliveries for today, tomorrow or the next 2 days. */
 export default function DeliveryRoutePage() {
   const navigate = useNavigate()
   const { currentBusinessId, currentBusiness } = useBusiness()
@@ -63,7 +63,7 @@ export default function DeliveryRoutePage() {
   }, [user, currentBusinessId])
 
   const changeDay = (saved, setSaved, key) => (day, ids) => {
-    const next = keepRouteDays({ ...saved, [day]: ids }, [today, addDays(today, 1)])
+    const next = keepRouteDays({ ...saved, [day]: ids }, routeRangeKeys(today))
     setSaved(next)
     save(key, next)
   }

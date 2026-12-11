@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { addDays, moneyNIO } from '../utils/finance'
-import { MAX_ROUTE_STOPS, moveStop, routeEmbedUrl, routeMapsUrl, routeStops, sortStops, stopMapUrl, stopPlace } from '../utils/deliveryRoute'
+import { moneyNIO } from '../utils/finance'
+import {
+  MAX_ROUTE_STOPS, ROUTE_RANGES, moveStop, routeEmbedUrl, routeMapsUrl, routeRangeKey, routeRangeStops, sortStops, stopMapUrl, stopPlace,
+} from '../utils/deliveryRoute'
 import DeliveryCountdown from './DeliveryCountdown'
 
-const DAYS = [['today', 'Hoy'], ['tomorrow', 'Mañana']]
+const EMPTY_LABEL = { today: 'hoy', tomorrow: 'mañana', two: 'los próximos 2 días' }
 
 const deliveriesLabel = count => (count === 1 ? '1 entrega' : `${count} entregas`)
 
@@ -44,14 +46,16 @@ function Stop({ stop, index, total, today, onMove, onRemove, onOpen, onEditLocat
   )
 }
 
-/** Home deliveries of today or tomorrow in an order the owner picks, with Google Maps links for the route. */
+/** Home deliveries of today, tomorrow or both, in an order the owner picks, with Google Maps links for the route. */
 export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderChange, hidden = {}, onHiddenChange, onOpen, onEditLocation, mapsKey = '' }) {
   const [dayKey, setDayKey] = useState('today')
-  const dates = { today, tomorrow: addDays(today, 1) }
-  const day = dates[dayKey]
-  const visibleStops = date => routeStops(orders, date, today).filter(stop => !(hidden[date] || []).includes(stop.id))
-  const stops = sortStops(visibleStops(day), routeOrder[day])
-  const removed = routeStops(orders, day, today).length - stops.length
+  const day = routeRangeKey(dayKey, today)
+  const visibleStops = range => {
+    const removedIds = hidden[routeRangeKey(range, today)] || []
+    return routeRangeStops(orders, range, today).filter(stop => !removedIds.includes(stop.id))
+  }
+  const stops = sortStops(visibleStops(dayKey), routeOrder[day])
+  const removed = routeRangeStops(orders, dayKey, today).length - stops.length
   const collect = stops.reduce((sum, stop) => sum + stop.collect, 0)
   const mapsUrl = routeMapsUrl(stops)
   const embedUrl = routeEmbedUrl(stops, mapsKey)
@@ -68,8 +72,8 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
 
   return (
     <div className='space-y-4'>
-      <div className='inline-flex rounded-xl border border-gray-200 bg-white p-1'>
-        {DAYS.map(([key, label]) => (
+      <div className='inline-flex max-w-full flex-wrap rounded-xl border border-gray-200 bg-white p-1'>
+        {ROUTE_RANGES.map(([key, label]) => (
           <button
             key={key}
             type='button'
@@ -77,7 +81,7 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
             onClick={() => setDayKey(key)}
             className={`min-h-9 rounded-lg px-4 text-sm font-semibold ${dayKey === key ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
           >
-            {`${label} (${visibleStops(dates[key]).length})`}
+            {`${label} (${visibleStops(key).length})`}
           </button>
         ))}
       </div>
@@ -122,7 +126,7 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
         </section>
       ) : (
         <div className='space-y-2 rounded-2xl bg-white px-4 py-6 text-center shadow-soft'>
-          <p className='text-sm text-gray-500'>{`No hay entregas a domicilio para ${dayKey === 'today' ? 'hoy' : 'mañana'}.`}</p>
+          <p className='text-sm text-gray-500'>{`No hay entregas a domicilio para ${EMPTY_LABEL[dayKey]}.`}</p>
           {removedNote}
         </div>
       )}
