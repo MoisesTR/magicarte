@@ -250,3 +250,9 @@ test('an empty machine batch takes no space', async () => {
   const html = await render({ orders: [order(1, 'design_todo', today)] })
   assert.doesNotMatch(html, /Tanda actual|Vaciar tanda/)
 })
+
+test('an urgent order says so in its row', async () => {
+  const html = await render({ orders: [order(5, 'design_todo', today, { priority: 'urgent' }), order(6, 'design_todo', today)] })
+  assert.equal((html.match(/🔥 Urgente/g) || []).length, 1)
+  assert.ok(html.indexOf('🔥 Urgente') < html.indexOf('#6'), 'on the urgent row')
+})

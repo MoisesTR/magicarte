@@ -1070,6 +1070,7 @@ export default function Orders() {
   const matchingOrders = orders.filter(order => {
     if (filterPriority !== 'all' && order.priority !== filterPriority) return false
     if (filterDelivery === 'today' && order.estimated_delivery_date !== today) return false
+    if (filterDelivery === 'tomorrow' && order.estimated_delivery_date !== addDays(today, 1)) return false
     if (filterDelivery === 'week' && (!order.estimated_delivery_date || order.estimated_delivery_date < weekStart || order.estimated_delivery_date > weekEnd)) return false
     if (filterDelivery === 'overdue' && (!order.estimated_delivery_date || order.estimated_delivery_date >= today || ['completed', 'canceled'].includes(order.status))) return false
     if (filterGift === 'no_gifts' && order.is_gift) return false
@@ -1310,6 +1311,7 @@ export default function Orders() {
                 {[
                   { key: 'all',     label: 'Todas'       },
                   { key: 'today',   label: 'Hoy'         },
+                  { key: 'tomorrow', label: 'Mañana'     },
                   { key: 'week',    label: 'Esta semana' },
                   { key: 'overdue', label: 'Vencidos'    },
                 ].map(opt => (
@@ -1324,6 +1326,13 @@ export default function Orders() {
                     {opt.label}
                   </button>
                 ))}
+                <button
+                  type='button'
+                  onClick={() => setFilterPriority(filterPriority === 'urgent' ? 'all' : 'urgent')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterPriority === 'urgent' ? 'bg-red-100 text-red-700 ring-1 ring-red-300' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                >
+                  🔥 Urgentes
+                </button>
               </div>
 
               {/* Row 3: Filters */}

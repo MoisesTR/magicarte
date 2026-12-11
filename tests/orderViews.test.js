@@ -257,3 +257,30 @@ test('the designs view keeps a machine batch of pieces on this device', async ()
   assert.deepEqual(saved, [['designPrintBatch', '["p1","p2"]'], ['designPrintBatch', '[]'], ['designPrintBatch', '[]']])
 })
 
+
+const chipButton = (tree, label) => pathTo(tree, node => node.type === 'button' && node.props.children === label)?.at(-1)
+
+test('the delivery filters offer tomorrow, and the designs view only gets tomorrow\'s orders with it', async () => {
+  const { nicaraguaWeek, addDays } = await import('../src/utils/finance.js')
+  const tomorrow = addDays(nicaraguaWeek().today, 1)
+  const due = fixture(1, { follow_up_reason: 'design_todo', estimated_delivery_date: tomorrow })
+  const later = fixture(2, { follow_up_reason: 'design_todo', estimated_delivery_date: addDays(tomorrow, 3) })
+  const { tree, updates } = await ordersView({ orders: [due, later], viewMode: 'designs', filterDelivery: 'tomorrow' })
+  assert.deepEqual(pathTo(tree, node => node.type === Gallery).at(-1).props.orders, [due])
+  const all = await ordersView({ orders: [due, later], viewMode: 'board' })
+  chipButton(all.tree, 'Mañana').props.onClick()
+  assert.equal(all.updates.get('filterDelivery'), 'tomorrow')
+  assert.ok(updates)
+})
+
+test('the urgent chip filters every view to urgent orders and back', async () => {
+  const urgent = fixture(1, { follow_up_reason: 'design_todo', priority: 'urgent' })
+  const normal = fixture(2, { follow_up_reason: 'design_todo' })
+  const off = await ordersView({ orders: [urgent, normal], viewMode: 'designs' })
+  chipButton(off.tree, '🔥 Urgentes').props.onClick()
+  assert.equal(off.updates.get('filterPriority'), 'urgent')
+  const on = await ordersView({ orders: [urgent, normal], viewMode: 'designs', filterPriority: 'urgent' })
+  assert.deepEqual(pathTo(on.tree, node => node.type === Gallery).at(-1).props.orders, [urgent])
+  chipButton(on.tree, '🔥 Urgentes').props.onClick()
+  assert.equal(on.updates.get('filterPriority'), 'all')
+})

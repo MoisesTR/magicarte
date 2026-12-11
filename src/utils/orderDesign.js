@@ -23,8 +23,13 @@ const badges = {
   design_approved: { icon: '✅', className: 'bg-green-100 text-green-800', nextLabel: null },
 }
 
+// The sent step was dropped; an old sent design still waits for approval, so it reads as in progress.
+const LEGACY_DESIGN_STATES = { design_sent: 'design_in_progress' }
+
 export function designState(order) {
-  return DESIGN_STATES.includes(order?.follow_up_reason) ? order.follow_up_reason : null
+  const value = order?.follow_up_reason
+  if (DESIGN_STATES.includes(value)) return value
+  return LEGACY_DESIGN_STATES[value] || null
 }
 
 export function nextDesignState(state) {
@@ -81,7 +86,9 @@ function batchKey(date, today) {
   return date === addDays(today, 1) ? 'tomorrow' : 'later'
 }
 
-const byDeliveryThenNumber = (a, b) =>
+const urgentFirst = order => (order.priority === 'urgent' ? 0 : 1)
+const byUrgencyThenDelivery = (a, b) =>
+  urgentFirst(a) - urgentFirst(b) ||
   (a.estimated_delivery_date || '').localeCompare(b.estimated_delivery_date || '') || (a.order_number || 0) - (b.order_number || 0)
 
 /** Pieces an order needs, counting every unit of a presentation. */
@@ -89,7 +96,7 @@ export function designPieces(order) {
   return (order?.order_items || []).reduce((sum, item) => sum + piecesForItem(item), 0)
 }
 
-/** Open orders with a design state, grouped by delivery day (overdue counts as today), with the pieces each batch needs. */
+/** Open orders with a design state, grouped by delivery day (overdue counts as today), urgent first, with the pieces each batch needs. */
 export function designBatches(orders = [], today) {
   const grouped = Object.fromEntries(BATCHES.map(([key]) => [key, []]))
   let approved = 0
@@ -104,7 +111,7 @@ export function designBatches(orders = [], today) {
     batches: BATCHES.map(([key, label]) => ({
       key,
       label,
-      orders: grouped[key].sort(byDeliveryThenNumber),
+      orders: grouped[key].sort(byUrgencyThenDelivery),
       pieces: grouped[key].reduce((sum, order) => sum + designPieces(order), 0),
       piecesDone: grouped[key].reduce((sum, order) => sum + productionProgress(order).done, 0),
     })),

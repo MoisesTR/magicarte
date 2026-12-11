@@ -91,3 +91,20 @@ test('orders ready to deliver leave the designs view and its totals', () => {
   assert.equal(approved, 1)
   assert.deepEqual(designTotals([ready, open]).design_approved, { orders: 1, pieces: 1, piecesDone: 0 })
 })
+
+test('an old sent design shows as in progress in its batch and totals', () => {
+  const sent = { ...order(1, 'design_sent', '2026-12-11'), order_items: [{ quantity: 2 }] }
+  const { batches } = designBatches([sent], today)
+  assert.deepEqual(batches.map(numbers), [[], [1], [], []])
+  assert.deepEqual(designTotals([sent]).design_in_progress, { orders: 1, pieces: 2, piecesDone: 0 })
+})
+
+test('urgent orders go first in their batch, then by delivery date and number', () => {
+  const { batches } = designBatches([
+    order(1, 'design_todo', '2026-12-09'),
+    { ...order(2, 'design_todo', '2026-12-10'), priority: 'urgent' },
+    order(3, 'design_todo', '2026-12-10'),
+    { ...order(4, 'design_approved', '2026-12-10'), priority: 'urgent' },
+  ], today)
+  assert.deepEqual(numbers(batches[0]), [2, 4, 1, 3])
+})

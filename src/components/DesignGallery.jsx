@@ -75,6 +75,7 @@ function DesignRow({ order, today, onAdvance, onOpen, printBatch, onAddToBatch, 
         )}
       </button>
       <div className='flex flex-wrap items-center gap-1.5'>
+        {order.priority === 'urgent' && <span className='rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700'>🔥 Urgente</span>}
         <DeliveryCountdown date={order.estimated_delivery_date} status={order.status} today={today} />
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
         {badge.nextLabel && (

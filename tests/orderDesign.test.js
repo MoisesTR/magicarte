@@ -12,7 +12,7 @@ test('only design values count as a design state; older follow-up values are ign
   assert.equal(designState(order('design_todo')), 'design_todo')
   assert.equal(designState(order('design_in_progress')), 'design_in_progress')
   assert.equal(designState(order('design_approved')), 'design_approved')
-  assert.equal(designState(order('design_sent', '2026-12-03')), null, 'there is no sent step')
+  assert.equal(designState(order('design_sent', '2026-12-03')), 'design_in_progress', 'there is no sent step: an old sent design reads as in progress')
   assert.equal(designState(order('deposit_request')), null)
   assert.equal(designState(order(null)), null)
 })
