@@ -42,12 +42,12 @@ test('the gallery shows today and tomorrow batches even when they are empty', as
   assert.doesNotMatch(html, /Próximos días|Sin fecha de entrega/)
 })
 
-test('a design card shows the catalog photo, number, client, products and personalization', async () => {
+test('a design row shows number, client, products and personalization, without photos', async () => {
   const html = await render({ orders: [order(42, 'design_todo', '2026-12-10', {
     notes: 'Nombres: Luna y Max',
     order_items: [item({ presentation_label: 'Set de 2' })],
   })] })
-  assert.match(html, /<img[^>]*src="https:\/\/example.test\/adorno.jpg"[^>]*alt="Adorno de prueba"/)
+  assert.doesNotMatch(html, /<img/)
   assert.match(html, /#42/)
   assert.match(html, /Cliente de prueba/)
   assert.match(html, /2 × Adorno de prueba/)
@@ -57,10 +57,19 @@ test('a design card shows the catalog photo, number, client, products and person
   assert.match(html, />Empezar diseño</)
 })
 
-test('a card without a catalog photo shows a placeholder instead of a broken image', async () => {
-  const html = await render({ orders: [order(1, 'design_todo', today, { order_items: [item({ products: null })] })] })
-  assert.doesNotMatch(html, /<img/)
-  assert.match(html, /🎨/)
+test('the summary says how many designs and pieces are missing, in progress and done', async () => {
+  const one = [{ id: 'a', product_name: 'Adorno', quantity: 1 }]
+  const two = [{ id: 'b', product_name: 'Adorno', quantity: 2 }]
+  const html = await render({ orders: [
+    order(1, 'design_todo', today, { order_items: two }), order(2, 'design_todo', '2026-12-12', { order_items: one }),
+    order(3, 'design_in_progress', today, { order_items: one }),
+    order(4, 'design_approved', today, { order_items: two }), order(5, 'design_approved', today, { order_items: two }), order(6, 'design_approved', today, { order_items: one }),
+    order(7, 'design_todo', today, { status: 'completed', order_items: two }),
+  ] })
+  assert.match(html, /Faltan<\/span>[^]*?>2<[^]*?>3 piezas</)
+  assert.match(html, /En progreso<\/span>[^]*?>1<[^]*?>1 pieza</)
+  assert.match(html, /Listos<\/span>[^]*?>3<[^]*?>5 piezas</)
+  assert.match(html, /Para hoy[^]*?>8 piezas</)
 })
 
 test('each card says when it is due; overdue ones say so', async () => {
@@ -90,8 +99,10 @@ test('the step button advances the design without opening the order', async () =
   assert.deepEqual(calls.at(-1), ['open', target])
 })
 
-test('approved designs are only counted, as ready for production', async () => {
+test('approved designs are listed in their batch without a next step', async () => {
   const html = await render({ orders: [order(1, 'design_approved', today), order(2, 'design_approved', today)] })
-  assert.match(html, /2 diseños aprobados, listos para producir/)
-  assert.doesNotMatch(html, /#1|#2/)
+  assert.match(html, /#1/)
+  assert.match(html, /#2/)
+  assert.equal((html.match(/Diseño aprobado/g) || []).length, 2)
+  assert.doesNotMatch(html, /Empezar diseño|Marcar aprobado/)
 })

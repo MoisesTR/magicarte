@@ -1,8 +1,10 @@
-import { designBadge, designBatches, nextDesignState } from '../utils/orderDesign'
+import { designBadge, designBatches, designTotals, nextDesignState } from '../utils/orderDesign'
 import { daysBetween } from '../utils/finance'
 import { orderItemDetailLines } from '../utils/productPresentations'
 
 const ALWAYS_SHOWN = ['today', 'tomorrow']
+
+const piecesLabel = pieces => (pieces === 1 ? '1 pieza' : `${pieces} piezas`)
 
 function dueChip(date, today) {
   if (!date) return null
@@ -13,90 +15,85 @@ function dueChip(date, today) {
   return { text: `En ${days} días`, className: 'bg-gray-100 text-gray-700' }
 }
 
-function CardPhoto({ items }) {
-  const photo = items.find(item => item.products?.image_url)
-  if (!photo) {
-    return <div className='flex h-36 items-center justify-center bg-gray-50 text-4xl' aria-hidden='true'>🎨</div>
-  }
-  return <img src={photo.products.image_url} alt={photo.product_name} loading='lazy' className='h-36 w-full object-cover' />
+function itemText(item) {
+  return [`${item.quantity ?? 1} × ${item.product_name}`, ...orderItemDetailLines(item)].join(' · ')
 }
 
-function DesignCard({ order, today, onAdvance, onOpen }) {
-  const items = order.order_items || []
+function DesignRow({ order, today, onAdvance, onOpen }) {
   const badge = designBadge(order)
   const due = dueChip(order.estimated_delivery_date, today)
   return (
-    <article className='flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-soft'>
-      <button type='button' onClick={() => onOpen(order)} aria-label={`Abrir pedido #${order.order_number}`} className='flex flex-1 flex-col text-left'>
-        <CardPhoto items={items} />
-        <div className='flex flex-1 flex-col gap-2 px-4 pt-3'>
-          <div className='flex items-baseline justify-between gap-2'>
-            <span className='text-base font-bold text-gray-900'>#{order.order_number}</span>
-            <span className='truncate text-sm text-gray-600'>{order.clients?.name || order.customer_name}</span>
-          </div>
-          <ul className='space-y-1 text-sm text-gray-800'>
-            {items.map(item => (
-              <li key={item.id}>
-                <span className='font-medium'>{`${item.quantity ?? 1} × ${item.product_name}`}</span>
-                {orderItemDetailLines(item).map(line => (
-                  <span key={line} className='block text-xs text-gray-500'>{line}</span>
-                ))}
-              </li>
-            ))}
-          </ul>
-          {order.notes?.trim() && (
-            <p className='line-clamp-3 whitespace-pre-wrap rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700'>{order.notes.trim()}</p>
-          )}
-        </div>
+    <li className='flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3'>
+      <button type='button' onClick={() => onOpen(order)} aria-label={`Abrir pedido #${order.order_number}`} className='min-w-0 flex-1 text-left'>
+        <span className='flex flex-wrap items-baseline gap-x-2'>
+          <span className='font-bold text-gray-900'>#{order.order_number}</span>
+          <span className='truncate text-sm text-gray-600'>{order.clients?.name || order.customer_name}</span>
+        </span>
+        {(order.order_items || []).map(item => (
+          <span key={item.id} className='block text-sm text-gray-800'>{itemText(item)}</span>
+        ))}
+        {order.notes?.trim() && (
+          <span className='block truncate text-xs text-gray-500'>{order.notes.trim()}</span>
+        )}
       </button>
-      <div className='flex flex-wrap items-center justify-between gap-2 px-4 pb-4 pt-3'>
-        <div className='flex flex-wrap items-center gap-1.5'>
-          {due && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${due.className}`}>{due.text}</span>}
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
-        </div>
+      <div className='flex flex-wrap items-center gap-1.5'>
+        {due && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${due.className}`}>{due.text}</span>}
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
         {badge.nextLabel && (
           <button
             type='button'
             onClick={(e) => { e.stopPropagation(); onAdvance(order, nextDesignState(badge.state)) }}
-            className='min-h-11 rounded-xl bg-gradient-to-r from-[#51c879] to-[#50bfe6] px-4 text-sm font-semibold text-white'
+            className='min-h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:border-[#51c879] hover:text-[#2f9e5b]'
           >
             {badge.nextLabel}
           </button>
         )}
       </div>
-    </article>
+    </li>
   )
 }
 
-/** Orders still needing a design, as photo cards in delivery-day batches, to plan what to design today and tomorrow. */
-export default function DesignGallery({ orders, today, onAdvance, onOpen }) {
-  const { batches, approved } = designBatches(orders, today)
+function Count({ label, total, className }) {
   return (
-    <div className='space-y-6'>
+    <div className={`rounded-xl px-4 py-2 ${className}`}>
+      <span className='block text-xs font-medium'>{label}</span>
+      <span className='text-xl font-bold'>{total.orders}</span>
+      <span className='block text-xs'>{piecesLabel(total.pieces)}</span>
+    </div>
+  )
+}
+
+/** Orders with a design state, as compact rows in delivery-day batches, to plan what to design today and tomorrow. */
+export default function DesignGallery({ orders, today, onAdvance, onOpen }) {
+  const { batches } = designBatches(orders, today)
+  const totals = designTotals(orders)
+  return (
+    <div className='space-y-4'>
+      <div className='grid grid-cols-3 gap-2'>
+        <Count label='Faltan' total={totals.design_todo} className='bg-orange-50 text-orange-800' />
+        <Count label='En progreso' total={totals.design_in_progress} className='bg-violet-50 text-violet-800' />
+        <Count label='Listos' total={totals.design_approved} className='bg-green-50 text-green-800' />
+      </div>
       {batches
         .filter(batch => ALWAYS_SHOWN.includes(batch.key) || batch.orders.length)
         .map(batch => (
-          <section key={batch.key} className='space-y-3'>
-            <h2 className='flex items-center gap-2 text-lg font-semibold text-gray-900'>
+          <section key={batch.key} className='overflow-hidden rounded-2xl bg-white shadow-soft'>
+            <h2 className='flex items-center gap-2 border-b border-gray-100 px-4 py-2.5 text-base font-semibold text-gray-900'>
               {batch.label}
-              <span className='rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-semibold text-gray-700'>{batch.orders.length}</span>
+              <span className='rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700'>{batch.orders.length}</span>
+              {batch.pieces > 0 && <span className='ml-auto text-sm font-medium text-gray-600'>{piecesLabel(batch.pieces)}</span>}
             </h2>
             {batch.orders.length ? (
-              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
+              <ul className='divide-y divide-gray-100'>
                 {batch.orders.map(order => (
-                  <DesignCard key={order.id} order={order} today={today} onAdvance={onAdvance} onOpen={onOpen} />
+                  <DesignRow key={order.id} order={order} today={today} onAdvance={onAdvance} onOpen={onOpen} />
                 ))}
-              </div>
+              </ul>
             ) : (
-              <p className='rounded-2xl bg-white px-4 py-6 text-center text-sm text-gray-500 shadow-soft'>Nada pendiente</p>
+              <p className='px-4 py-3 text-sm text-gray-500'>Nada pendiente</p>
             )}
           </section>
         ))}
-      {approved > 0 && (
-        <p className='rounded-2xl bg-green-50 px-4 py-3 text-sm font-medium text-green-800'>
-          {approved === 1 ? '1 diseño aprobado, listo para producir' : `${approved} diseños aprobados, listos para producir`}
-        </p>
-      )}
     </div>
   )
 }

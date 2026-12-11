@@ -1,4 +1,5 @@
 import { addDays } from './finance.js'
+import { piecesForItem } from './productionPieces.js'
 
 // Design approval for orders that need a custom design before production.
 // Stored in the orders' existing follow_up_reason column (follow_up_date is
@@ -80,18 +81,41 @@ function batchKey(date, today) {
 const byDeliveryThenNumber = (a, b) =>
   (a.estimated_delivery_date || '').localeCompare(b.estimated_delivery_date || '') || (a.order_number || 0) - (b.order_number || 0)
 
-/** Open orders still needing a design, grouped by delivery day (overdue counts as today); approved ones are only counted. */
+/** Pieces an order needs, counting every unit of a presentation. */
+export function designPieces(order) {
+  return (order?.order_items || []).reduce((sum, item) => sum + piecesForItem(item), 0)
+}
+
+/** Open orders with a design state, grouped by delivery day (overdue counts as today), with the pieces each batch needs. */
 export function designBatches(orders = [], today) {
   const grouped = Object.fromEntries(BATCHES.map(([key]) => [key, []]))
   let approved = 0
   for (const order of orders) {
     if (CLOSED_STATUSES.includes(order.status)) continue
     const state = designState(order)
+    if (!state) continue
     if (state === 'design_approved') approved += 1
-    else if (state) grouped[batchKey(order.estimated_delivery_date, today)].push(order)
+    grouped[batchKey(order.estimated_delivery_date, today)].push(order)
   }
   return {
-    batches: BATCHES.map(([key, label]) => ({ key, label, orders: grouped[key].sort(byDeliveryThenNumber) })),
+    batches: BATCHES.map(([key, label]) => ({
+      key,
+      label,
+      orders: grouped[key].sort(byDeliveryThenNumber),
+      pieces: grouped[key].reduce((sum, order) => sum + designPieces(order), 0),
+    })),
     approved,
   }
+}
+
+/** Orders and pieces per design state, over open orders. */
+export function designTotals(orders = []) {
+  const totals = Object.fromEntries(DESIGN_STATES.map(state => [state, { orders: 0, pieces: 0 }]))
+  for (const order of orders) {
+    const state = designState(order)
+    if (!state || CLOSED_STATUSES.includes(order.status)) continue
+    totals[state].orders += 1
+    totals[state].pieces += designPieces(order)
+  }
+  return totals
 }

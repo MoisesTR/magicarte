@@ -29,7 +29,7 @@ test('overdue designs join the today batch, earliest delivery first', () => {
   assert.deepEqual(numbers(batches[0]), [6, 7, 5])
 })
 
-test('approved, closed and non-design orders stay out of the batches; approved are only counted', () => {
+test('approved designs stay in their delivery batch; closed and non-design orders stay out', () => {
   const { batches, approved } = designBatches([
     order(1, 'design_approved', '2026-12-10'),
     order(2, 'design_approved', '2026-12-12'),
@@ -40,7 +40,18 @@ test('approved, closed and non-design orders stay out of the batches; approved a
     order(7, 'deposit_request', '2026-12-10'),
   ], today)
   assert.equal(approved, 2)
-  assert.deepEqual(batches.flatMap(numbers), [])
+  assert.deepEqual(batches.map(numbers), [[1], [], [2], []])
+})
+
+test('each batch counts the pieces it needs, presentations included', () => {
+  const withItems = (number, items) => ({ ...order(number, 'design_todo', '2026-12-10'), order_items: items })
+  const { batches } = designBatches([
+    withItems(1, [{ quantity: 3 }, { quantity: 2, units_per_presentation: 4 }]),
+    withItems(2, [{ quantity: 1 }]),
+    { ...order(3, 'design_approved', '2026-12-10'), order_items: [{ quantity: 5 }] },
+  ], today)
+  assert.equal(batches[0].pieces, 3 + 8 + 1 + 5)
+  assert.equal(batches[1].pieces, 0)
 })
 
 test('orders on the same day keep their order number order', () => {
