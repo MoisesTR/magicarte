@@ -12,7 +12,7 @@ import OrderDesignBadge from '../components/OrderDesignBadge'
 import DesignGallery from '../components/DesignGallery'
 import DeliveryCountdown from '../components/DeliveryCountdown'
 import DeliveryRoute from '../components/DeliveryRoute'
-import { keepRouteDays, parseRouteOrder } from '../utils/deliveryRoute'
+import { keepRouteDays, parseRouteOrder, stopMapUrl } from '../utils/deliveryRoute'
 import { activePrintBatch, addOrderToBatch, mergePieceRows, missingPieces, parsePrintBatch, togglePrintBatch, withoutPieces } from '../utils/printBatch'
 import { createProductionPieces, markProductionPiecesDone } from '../data/productionPieces'
 import OrderNotePeek from '../components/OrderNotePeek'
@@ -522,6 +522,7 @@ export default function Orders() {
         delivery_fee: formData.delivery_method === 'delivery' ? toNumber(formData.delivery_fee) : 0,
         recipient_name: formData.delivery_method === 'delivery' ? (formData.recipient_name || null) : null,
         recipient_phone: formData.delivery_method === 'delivery' ? (formData.recipient_phone || null) : null,
+        delivery_location: formData.delivery_method === 'delivery' ? (String(formData.delivery_location || '').trim() || null) : null,
         is_gift: formData.is_gift,
         total_amount: calculateTotal()
       }
@@ -638,6 +639,7 @@ export default function Orders() {
       customer_name: order.customer_name,
       customer_phone: order.customer_phone || '',
       delivery_address: order.delivery_address || '',
+      delivery_location: order.delivery_location || '',
       delivery_method: order.delivery_method || 'delivery',
       order_date: order.order_date || nicaraguaToday(),
       status: order.status,
@@ -1713,6 +1715,9 @@ export default function Orders() {
                           {order.customer_phone && <p><strong>Teléfono:</strong> {order.customer_phone}</p>}
 
                           {order.delivery_address && <p><strong>Dirección:</strong> {order.delivery_address}</p>}
+                          {order.delivery_location && (
+                            <p><strong>Ubicación:</strong> <a href={stopMapUrl({ location: order.delivery_location })} target='_blank' rel='noopener noreferrer' className='font-semibold text-sky-700 underline'>📌 Ver en mapa</a></p>
+                          )}
                           {order.recipient_name && (
                             <p><strong>Recibe:</strong> {order.recipient_name}{order.recipient_phone ? ` — ${order.recipient_phone}` : ''}</p>
                           )}
@@ -2068,6 +2073,21 @@ export default function Orders() {
                             value={formData.delivery_address}
                             onChange={(e) => setFormData({ ...formData, delivery_address: e.target.value })}
                             className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                          />
+                        </div>
+                      )}
+
+                      {formData.delivery_method === 'delivery' && (
+                        <div>
+                          <label htmlFor='order-delivery-location' className='block text-xs font-medium text-gray-600 mb-1.5'>Ubicación (link de Google Maps)</label>
+                          <input
+                            id='order-delivery-location'
+                            type='text'
+                            inputMode='url'
+                            value={formData.delivery_location || ''}
+                            onChange={(e) => setFormData({ ...formData, delivery_location: e.target.value })}
+                            className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                            placeholder='Opcional: pegue el link o la ubicación de WhatsApp'
                           />
                         </div>
                       )}

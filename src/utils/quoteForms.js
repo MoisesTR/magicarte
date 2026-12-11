@@ -24,6 +24,7 @@ export function newOrderForm(orderDate = '') {
     customer_phone: '',
     customer_social_media: '',
     delivery_address: '',
+    delivery_location: '',
     delivery_method: 'delivery',
     order_date: orderDate,
     status: 'pending',

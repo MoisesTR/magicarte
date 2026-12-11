@@ -254,3 +254,32 @@ test('editing a pickup recognizes the point written on the order', async () => {
   find(h.render(), node => node.props.title === 'Editar pedido').props.onClick()
   assert.equal(pickupField(h.render())?.props.value, 'Puente El Edén')
 })
+
+const locationField = tree => {
+  const label = find(tree, node => node.type === 'label' && node.props.children === 'Ubicación (link de Google Maps)')
+  return label && find(tree, node => node.type === 'input' && node.props.id === label.props.htmlFor)
+}
+
+test('a delivery saves the pasted map location, trimmed', async () => {
+  const h = await page(magicOrdersPage, orderForm({ customer_name: 'Cliente de prueba' }), { businessSlug: 'magicarte' })
+  const field = locationField(h.render())
+  assert.ok(field, 'the labelled location field is visible for a delivery')
+  assert.equal(field.props.value, '')
+  field.props.onChange({ target: { value: ' https://maps.google.com/?q=12.1,-86.2 ' } })
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(h.calls.find(([name]) => name === 'createOrder')[1].delivery_location, 'https://maps.google.com/?q=12.1,-86.2')
+})
+
+test('a pickup has no map location and saves none', async () => {
+  const h = await page(magicOrdersPage, pickupForm({ delivery_location: 'https://maps.google.com/?q=12.1,-86.2' }), { businessSlug: 'magicarte' })
+  assert.ok(!locationField(h.render()))
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(h.calls.find(([name]) => name === 'createOrder')[1].delivery_location, null)
+})
+
+test('editing a delivery shows its saved map location', async () => {
+  const order = { ...sellerTestOrder, delivery_method: 'delivery', delivery_location: 'https://maps.app.goo.gl/AbCdEf123' }
+  const h = await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte', orders: [order] })
+  find(h.render(), node => node.props.title === 'Editar pedido').props.onClick()
+  assert.equal(locationField(h.render())?.props.value, 'https://maps.app.goo.gl/AbCdEf123')
+})

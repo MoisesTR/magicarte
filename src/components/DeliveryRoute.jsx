@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { addDays, moneyNIO } from '../utils/finance'
-import { MAX_ROUTE_STOPS, mapsSearchUrl, moveStop, routeMapsUrl, routeStops, sortStops } from '../utils/deliveryRoute'
+import { MAX_ROUTE_STOPS, moveStop, routeMapsUrl, routeStops, sortStops, stopMapUrl, stopPlace } from '../utils/deliveryRoute'
 import DeliveryCountdown from './DeliveryCountdown'
 
 const DAYS = [['today', 'Hoy'], ['tomorrow', 'Mañana']]
@@ -9,6 +9,7 @@ const deliveriesLabel = count => (count === 1 ? '1 entrega' : `${count} entregas
 
 function Stop({ stop, index, total, today, onMove, onOpen }) {
   const { order } = stop
+  const mapUrl = stopMapUrl(stop)
   return (
     <li className='relative flex gap-3 px-4 py-3'>
       <span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-sm font-bold text-white'>{index + 1}</span>
@@ -17,9 +18,9 @@ function Stop({ stop, index, total, today, onMove, onOpen }) {
           <span className='font-bold text-gray-900'>#{order.order_number}</span>{' '}
           <span className='text-sm text-gray-700'>{stop.name}</span>
         </button>
-        {stop.address
-          ? <p className='text-sm text-gray-800'>{stop.address}</p>
-          : <p className='text-sm font-semibold text-red-600'>Falta dirección</p>}
+        {stop.address && <p className='text-sm text-gray-800'>{stop.address}</p>}
+        {stop.location && <p className='text-xs font-semibold text-sky-700'>📌 Ubicación guardada</p>}
+        {!stop.address && !stop.location && <p className='text-sm font-semibold text-red-600'>Falta dirección</p>}
         <div className='flex flex-wrap items-center gap-1.5'>
           <DeliveryCountdown date={order.estimated_delivery_date} status={order.status} today={today} />
           {stop.collect > 0.009
@@ -28,8 +29,8 @@ function Stop({ stop, index, total, today, onMove, onOpen }) {
           {stop.phone && (
             <a href={`tel:${stop.phone}`} className='min-h-8 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50'>📞 {stop.phone}</a>
           )}
-          {stop.address && (
-            <a href={mapsSearchUrl(stop.address)} target='_blank' rel='noopener noreferrer' className='min-h-8 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-50'>📍 Ver en mapa</a>
+          {mapUrl && (
+            <a href={mapUrl} target='_blank' rel='noopener noreferrer' className='min-h-8 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-50'>📍 Ver en mapa</a>
           )}
         </div>
       </div>
@@ -49,7 +50,7 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
   const stops = sortStops(routeStops(orders, day, today), routeOrder[day])
   const collect = stops.reduce((sum, stop) => sum + stop.collect, 0)
   const mapsUrl = routeMapsUrl(stops)
-  const withAddress = stops.filter(stop => stop.address).length
+  const withAddress = stops.filter(stopPlace).length
   const missing = stops.length - withAddress
   const move = (id, delta) => onRouteOrderChange(day, moveStop(stops.map(stop => stop.id), id, delta))
 

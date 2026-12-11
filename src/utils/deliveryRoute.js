@@ -20,6 +20,7 @@ export function routeStops(orders = [], day, today) {
       name: order.recipient_name || order.clients?.name || order.customer_name || '',
       phone: (order.recipient_name && order.recipient_phone) || order.customer_phone || '',
       address: String(order.delivery_address || '').trim(),
+      location: String(order.delivery_location || '').trim(),
       collect: getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance,
     }))
 }
@@ -66,9 +67,31 @@ export function mapsSearchUrl(address) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery(address))}`
 }
 
-/** Directions from the current location through the stops with an address; null when none has one. */
+/** "lat,lng" from a pasted Google Maps or WhatsApp location, or bare coordinates; null when it has none (e.g. a short link). */
+export function locationCoordinates(text) {
+  let value = String(text || '')
+  try { value = decodeURIComponent(value) } catch { /* keep the text as pasted */ }
+  const match = value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/)
+  return match ? `${match[1]},${match[2]}` : null
+}
+
+/** Where a stop is for the route: its pin's coordinates, else its written address; null when neither. */
+export function stopPlace(stop) {
+  return locationCoordinates(stop.location) || (stop.address ? mapsQuery(stop.address) : null)
+}
+
+/** The map for one stop: the pasted link as is, a search for its coordinates, or a search for its address. */
+export function stopMapUrl(stop) {
+  const location = String(stop.location || '').trim()
+  if (/^https?:\/\//i.test(location)) return location
+  const coordinates = locationCoordinates(location)
+  if (coordinates) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`
+  return stop.address ? mapsSearchUrl(stop.address) : null
+}
+
+/** Directions from the current location through the stops with a place; null when none has one. */
 export function routeMapsUrl(stops) {
-  const places = stops.filter(stop => stop.address).slice(0, MAX_ROUTE_STOPS).map(stop => mapsQuery(stop.address))
+  const places = stops.map(stopPlace).filter(Boolean).slice(0, MAX_ROUTE_STOPS)
   if (!places.length) return null
   const params = new URLSearchParams({ api: '1', travelmode: 'driving', destination: places.at(-1) })
   if (places.length > 1) params.set('waypoints', places.slice(0, -1).join('|'))

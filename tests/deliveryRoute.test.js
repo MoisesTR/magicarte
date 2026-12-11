@@ -7,6 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
+  locationCoordinates, stopMapUrl,
 } from '../src/utils/deliveryRoute.js'
 
 const require = createRequire(import.meta.url)
@@ -156,4 +157,37 @@ test('the day switch shows tomorrow', async () => {
   assert.match(html, /1 entrega · Cobrar/)
   assert.match(html, /#2/)
   assert.doesNotMatch(html, /#1</)
+})
+
+test('coordinates are read from a pasted Google Maps or WhatsApp location', () => {
+  assert.equal(locationCoordinates('https://maps.google.com/?q=12.136389,-86.251389'), '12.136389,-86.251389')
+  assert.equal(locationCoordinates('https://www.google.com/maps/place/Algo/@12.1364,-86.2514,17z'), '12.1364,-86.2514')
+  assert.equal(locationCoordinates('https://www.google.com/maps/search/?api=1&query=12.1364%2C-86.2514'), '12.1364,-86.2514')
+  assert.equal(locationCoordinates('12.1364, -86.2514'), '12.1364,-86.2514')
+  assert.equal(locationCoordinates('https://maps.app.goo.gl/AbCdEf123'), null)
+  assert.equal(locationCoordinates(''), null)
+})
+
+test('a saved location opens its exact pin and puts its coordinates in the route', () => {
+  const [pinned, linked, written] = routeStops([
+    order(1, { delivery_location: ' https://maps.google.com/?q=12.1364,-86.2514 ' }),
+    order(2, { delivery_location: 'https://maps.app.goo.gl/AbCdEf123' }),
+    order(3, { delivery_address: '', delivery_location: '12.1,-86.2' }),
+  ], today, today)
+  assert.equal(pinned.location, 'https://maps.google.com/?q=12.1364,-86.2514')
+  assert.equal(stopMapUrl(pinned), 'https://maps.google.com/?q=12.1364,-86.2514')
+  assert.equal(stopMapUrl(linked), 'https://maps.app.goo.gl/AbCdEf123')
+  assert.equal(stopMapUrl(written), 'https://www.google.com/maps/search/?api=1&query=12.1%2C-86.2')
+  assert.equal(stopMapUrl(routeStops([order(4)], today, today)[0]), mapsSearchUrl('Dirección de prueba 4'))
+  const url = new URL(routeMapsUrl([pinned, linked, written]))
+  assert.equal(url.searchParams.get('waypoints'), '12.1364,-86.2514|Dirección de prueba 2, Managua, Nicaragua')
+  assert.equal(url.searchParams.get('destination'), '12.1,-86.2', 'a pin without a written address still joins the route')
+})
+
+test('a stop with a saved location shows it and is not flagged as missing an address', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [order(1, { delivery_address: '', delivery_location: '12.1,-86.2' })] }))
+  assert.match(html, /📌 Ubicación guardada/)
+  assert.doesNotMatch(html, /sin dirección/)
+  assert.match(html, /Abrir ruta en Google Maps/)
 })
