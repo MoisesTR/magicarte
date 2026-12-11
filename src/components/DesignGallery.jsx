@@ -150,12 +150,22 @@ function MachineBatch({ batch, onTogglePiece, onClearBatch, onMarkPrinted }) {
   )
 }
 
+function printLabel({ pieces, piecesDone }) {
+  if (!pieces) return 'Sin piezas'
+  if (piecesDone >= pieces) return 'Todo impreso ✓'
+  if (!piecesDone) return `${piecesLabel(pieces)} por imprimir`
+  return `Faltan imprimir ${pieces - piecesDone} de ${pieces} piezas`
+}
+
 function Count({ label, total, className }) {
   return (
     <div className={`rounded-xl px-4 py-2 ${className}`}>
-      <span className='block text-xs font-medium'>{label}</span>
-      <span className='text-xl font-bold'>{total.orders}</span>
-      <span className='block text-xs'>{piecesLabel(total.pieces)}</span>
+      <span className='block text-xs font-semibold'>{label}</span>
+      <span className='flex items-baseline gap-1'>
+        <span className='text-xl font-bold'>{total.orders}</span>
+        <span className='text-xs'>{total.orders === 1 ? 'pedido' : 'pedidos'}</span>
+      </span>
+      <span className='block text-xs'>{printLabel(total)}</span>
     </div>
   )
 }
@@ -170,9 +180,9 @@ export default function DesignGallery({
   return (
     <div className='space-y-4'>
       <div className='grid grid-cols-3 gap-2'>
-        <Count label='Faltan' total={totals.design_todo} className='bg-orange-50 text-orange-800' />
-        <Count label='En progreso' total={totals.design_in_progress} className='bg-violet-50 text-violet-800' />
-        <Count label='Listos' total={totals.design_approved} className='bg-green-50 text-green-800' />
+        <Count label='✏️ Por diseñar' total={totals.design_todo} className='bg-orange-50 text-orange-800' />
+        <Count label='🎨 En diseño' total={totals.design_in_progress} className='bg-violet-50 text-violet-800' />
+        <Count label='✅ Aprobados' total={totals.design_approved} className='bg-green-50 text-green-800' />
       </div>
       <MachineBatch batch={printBatch} onTogglePiece={onTogglePiece} onClearBatch={onClearBatch} onMarkPrinted={onMarkPrinted} />
       {batches

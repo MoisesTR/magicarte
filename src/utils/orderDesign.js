@@ -110,14 +110,15 @@ export function designBatches(orders = [], today) {
   }
 }
 
-/** Orders and pieces per design state, over open orders. */
+/** Orders, pieces and pieces already made per design state, over open orders. */
 export function designTotals(orders = []) {
-  const totals = Object.fromEntries(DESIGN_STATES.map(state => [state, { orders: 0, pieces: 0 }]))
+  const totals = Object.fromEntries(DESIGN_STATES.map(state => [state, { orders: 0, pieces: 0, piecesDone: 0 }]))
   for (const order of orders) {
     const state = designState(order)
     if (!state || CLOSED_STATUSES.includes(order.status)) continue
     totals[state].orders += 1
     totals[state].pieces += designPieces(order)
+    totals[state].piecesDone += productionProgress(order).done
   }
   return totals
 }

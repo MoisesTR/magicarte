@@ -232,7 +232,7 @@ test('the designs view gets the searched orders, today and the design updater', 
   const { tree } = await ordersView({ orders: [match, other], viewMode: 'designs', searchQuery: 'cliente' })
   const gallery = pathTo(tree, node => node.type === Gallery).at(-1)
   assert.deepEqual(gallery.props.orders, [match])
-  assert.equal(gallery.props.today, '2026-12-10')
+  assert.match(gallery.props.today, /^\d{4}-\d{2}-\d{2}$/, 'today as a date, from the Nicaragua week')
   assert.equal(typeof gallery.props.onAdvance, 'function')
   assert.equal(typeof gallery.props.onOpen, 'function')
 })

@@ -82,10 +82,21 @@ test('the summary says how many designs and pieces are missing, in progress and 
     order(4, 'design_approved', today, { order_items: two }), order(5, 'design_approved', today, { order_items: two }), order(6, 'design_approved', today, { order_items: one }),
     order(7, 'design_todo', today, { status: 'completed', order_items: two }),
   ] })
-  assert.match(html, /Faltan<\/span>[^]*?>2<[^]*?>3 piezas</)
-  assert.match(html, /En progreso<\/span>[^]*?>1<[^]*?>1 pieza</)
-  assert.match(html, /Listos<\/span>[^]*?>3<[^]*?>5 piezas</)
+  assert.match(html, /Por diseñar<\/span>[^]*?>2<[^]*?>pedidos<[^]*?>3 piezas por imprimir</)
+  assert.match(html, /En diseño<\/span>[^]*?>1<[^]*?>pedido<[^]*?>1 pieza por imprimir</)
+  assert.match(html, /Aprobados<\/span>[^]*?>3<[^]*?>pedidos<[^]*?>5 piezas por imprimir</)
   assert.match(html, /Para hoy[^]*?>8 piezas</)
+})
+
+test('the summary says how many pieces are still to print once some are made', async () => {
+  const made = (count, done) => Array.from({ length: count }, (_, i) => ({ id: `p${count}${i}`, done: i < done }))
+  const html = await render({ orders: [
+    order(1, 'design_approved', today, { order_items: [{ id: 'a', product_name: 'Adorno', quantity: 4 }], order_production_pieces: made(4, 3) }),
+    order(2, 'design_in_progress', today, { order_items: [{ id: 'b', product_name: 'Adorno', quantity: 2 }], order_production_pieces: made(2, 2) }),
+  ] })
+  assert.match(html, /Aprobados<\/span>[^]*?>Faltan imprimir 1 de 4 piezas</)
+  assert.match(html, /En diseño<\/span>[^]*?>Todo impreso ✓</)
+  assert.match(html, /Por diseñar<\/span>[^]*?>0<[^]*?>pedidos<[^]*?>Sin piezas</)
 })
 
 test('each card says when it is due; overdue ones say so', async () => {

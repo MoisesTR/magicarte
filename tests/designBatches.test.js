@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { designBatches } from '../src/utils/orderDesign.js'
+import { designBatches, designTotals } from '../src/utils/orderDesign.js'
 
 const today = '2026-12-10'
 const order = (order_number, follow_up_reason, estimated_delivery_date, status = 'confirmed') =>
@@ -69,4 +69,16 @@ test('orders on the same day keep their order number order', () => {
     order(9, 'design_in_progress', '2026-12-11'),
   ], today)
   assert.deepEqual(numbers(batches[1]), [9, 12])
+})
+
+test('the totals count orders, pieces and pieces already made per design state', () => {
+  const totals = designTotals([
+    { ...order(1, 'design_approved', '2026-12-10'), order_items: [{ quantity: 3 }], order_production_pieces: [{ done: true }, { done: false }, { done: true }] },
+    { ...order(2, 'design_approved', '2026-12-11'), order_items: [{ quantity: 2 }] },
+    { ...order(3, 'design_todo', '2026-12-10'), order_items: [{ quantity: 1 }] },
+    { ...order(4, 'design_approved', '2026-12-10', 'completed'), order_items: [{ quantity: 9 }] },
+  ])
+  assert.deepEqual(totals.design_approved, { orders: 2, pieces: 5, piecesDone: 2 })
+  assert.deepEqual(totals.design_todo, { orders: 1, pieces: 1, piecesDone: 0 })
+  assert.deepEqual(totals.design_in_progress, { orders: 0, pieces: 0, piecesDone: 0 })
 })
