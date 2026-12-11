@@ -3,7 +3,7 @@
 // leaves the batch on its own once it is marked done.
 import { buildPieces, productionProgress } from './productionChecklist.js'
 
-const CLOSED_STATUSES = ['completed', 'canceled']
+const CLOSED_STATUSES = ['ready', 'completed', 'canceled']
 const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0)
 
 /** Piece ids saved for the batch; anything unreadable starts an empty batch. */
@@ -39,7 +39,7 @@ export function missingPieces(order) {
   return (order?.order_production_pieces || []).filter(piece => !piece.done).sort(byPosition)
 }
 
-/** Batch pieces grouped by order (in the order they were added), without done, closed or unknown pieces. */
+/** Batch pieces grouped by order (in the order they were added), without done, ready, closed or unknown pieces. */
 export function activePrintBatch(ids = [], orders = []) {
   const owners = new Map()
   for (const order of orders) {

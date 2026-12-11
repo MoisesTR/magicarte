@@ -31,13 +31,14 @@ test('pieces left and missing pieces come from the checklist, or the items befor
   assert.deepEqual(missingPieces(order('1')), [])
 })
 
-test('the batch groups its pieces by order and drops done, closed and unknown pieces', () => {
+test('the batch groups its pieces by order and drops done, ready, closed and unknown pieces', () => {
   const orders = [
     order('1', { order_production_pieces: [piece('p1'), piece('p2'), piece('p3', { done: true })] }),
     order('2', { order_production_pieces: [piece('p4')] }),
     order('3', { status: 'completed', order_production_pieces: [piece('p5')] }),
+    order('4', { status: 'ready', order_production_pieces: [piece('p6')] }),
   ]
-  const batch = activePrintBatch(['p4', 'p2', 'p3', 'p5', 'zz', 'p1'], orders)
+  const batch = activePrintBatch(['p4', 'p2', 'p3', 'p5', 'p6', 'zz', 'p1'], orders)
   assert.deepEqual(batch.ids, ['p4', 'p2', 'p1'])
   assert.deepEqual(batch.groups.map(g => [g.order.id, g.pieces.map(p => p.id)]), [['2', ['p4']], ['1', ['p1', 'p2']]])
   assert.equal(batch.pieces, 3)

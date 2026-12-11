@@ -8,6 +8,8 @@ import { productionProgress } from './productionChecklist.js'
 // only these design values are ever written or cleared.
 export const DESIGN_STATES = ['design_todo', 'design_in_progress', 'design_approved']
 const CLOSED_STATUSES = ['completed', 'canceled']
+// Ready-to-deliver orders are already made, so the designs view leaves them out too.
+const OUT_OF_DESIGNS_VIEW = [...CLOSED_STATUSES, 'ready']
 
 export const designLabels = {
   design_todo: 'Diseño por hacer',
@@ -92,7 +94,7 @@ export function designBatches(orders = [], today) {
   const grouped = Object.fromEntries(BATCHES.map(([key]) => [key, []]))
   let approved = 0
   for (const order of orders) {
-    if (CLOSED_STATUSES.includes(order.status)) continue
+    if (OUT_OF_DESIGNS_VIEW.includes(order.status)) continue
     const state = designState(order)
     if (!state) continue
     if (state === 'design_approved') approved += 1
@@ -115,7 +117,7 @@ export function designTotals(orders = []) {
   const totals = Object.fromEntries(DESIGN_STATES.map(state => [state, { orders: 0, pieces: 0, piecesDone: 0 }]))
   for (const order of orders) {
     const state = designState(order)
-    if (!state || CLOSED_STATUSES.includes(order.status)) continue
+    if (!state || OUT_OF_DESIGNS_VIEW.includes(order.status)) continue
     totals[state].orders += 1
     totals[state].pieces += designPieces(order)
     totals[state].piecesDone += productionProgress(order).done

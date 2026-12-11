@@ -82,3 +82,12 @@ test('the totals count orders, pieces and pieces already made per design state',
   assert.deepEqual(totals.design_todo, { orders: 1, pieces: 1, piecesDone: 0 })
   assert.deepEqual(totals.design_in_progress, { orders: 0, pieces: 0, piecesDone: 0 })
 })
+
+test('orders ready to deliver leave the designs view and its totals', () => {
+  const ready = { ...order(1, 'design_approved', '2026-12-10', 'ready'), order_items: [{ quantity: 3 }] }
+  const open = { ...order(2, 'design_approved', '2026-12-10'), order_items: [{ quantity: 1 }] }
+  const { batches, approved } = designBatches([ready, open], today)
+  assert.deepEqual(batches.map(numbers), [[2], [], [], []])
+  assert.equal(approved, 1)
+  assert.deepEqual(designTotals([ready, open]).design_approved, { orders: 1, pieces: 1, piecesDone: 0 })
+})
