@@ -1,5 +1,6 @@
 import { addDays } from './finance.js'
 import { piecesForItem } from './productionPieces.js'
+import { productionProgress } from './productionChecklist.js'
 
 // Design approval for orders that need a custom design before production.
 // Stored in the orders' existing follow_up_reason column (follow_up_date is
@@ -103,6 +104,7 @@ export function designBatches(orders = [], today) {
       label,
       orders: grouped[key].sort(byDeliveryThenNumber),
       pieces: grouped[key].reduce((sum, order) => sum + designPieces(order), 0),
+      piecesDone: grouped[key].reduce((sum, order) => sum + productionProgress(order).done, 0),
     })),
     approved,
   }

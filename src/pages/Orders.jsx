@@ -10,6 +10,7 @@ import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orde
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import DesignGallery from '../components/DesignGallery'
+import { activePrintBatch, parsePrintBatch, togglePrintBatch } from '../utils/printBatch'
 import OrderNotePeek from '../components/OrderNotePeek'
 import OrderReceiptButton from '../components/OrderReceiptButton'
 import OrderCompactRow from '../components/OrderCompactRow'
@@ -100,6 +101,7 @@ export default function Orders() {
   const [sortBy, setSortBy] = useState('created_at')
   const [selectedOrders, setSelectedOrders] = useState(new Set())
   const [viewMode, setViewMode] = useState(() => VIEW_MODES.find(([mode]) => mode === readViewPreference('ordersViewMode'))?.[0] || 'list')
+  const [printBatchIds, setPrintBatchIds] = useState(() => parsePrintBatch(readViewPreference('designPrintBatch')))
   const [listDensity, setListDensity] = useState(() => readViewPreference('ordersListDensity') === 'detailed' ? 'detailed' : 'compact')
   const [showPiecesToProduce, setShowPiecesToProduce] = useState(() => {
     try {
@@ -695,6 +697,13 @@ export default function Orders() {
       setOrders(prev => patchOrder(prev, order.id, previous))
       toast.error('Error al actualizar el diseño')
     }
+  }
+
+  // The machine batch lives on this device only; finished orders drop out of it on their own.
+  const printBatch = activePrintBatch(printBatchIds, orders)
+  const changePrintBatch = ids => {
+    setPrintBatchIds(ids)
+    saveViewPreference('designPrintBatch', JSON.stringify(ids))
   }
 
   const setOrderPieces = (orderId, pieces) => setOrders(prev => patchOrder(prev, orderId, { order_production_pieces: pieces }))
@@ -1444,7 +1453,17 @@ export default function Orders() {
                 <p className='text-gray-600'>Cargando pedidos...</p>
               </div>
             ) : viewMode === 'designs' ? (
-              <DesignGallery orders={matchingOrders} today={today} onAdvance={updateOrderDesign} onOpen={editOrder} />
+              <DesignGallery
+                orders={matchingOrders}
+                today={today}
+                onAdvance={updateOrderDesign}
+                onOpen={editOrder}
+                printBatch={printBatch}
+                onToggleBatch={order => changePrintBatch(togglePrintBatch(printBatch.ids, String(order.id)))}
+                onClearBatch={() => changePrintBatch([])}
+                businessId={currentBusinessId}
+                onPiecesChange={setOrderPieces}
+              />
             ) : viewMode === 'board' ? (
               /* Kanban Board */
               <div className='min-w-0 space-y-3'>

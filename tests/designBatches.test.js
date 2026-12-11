@@ -54,6 +54,15 @@ test('each batch counts the pieces it needs, presentations included', () => {
   assert.equal(batches[1].pieces, 0)
 })
 
+test('each batch also counts the pieces already marked done', () => {
+  const { batches } = designBatches([
+    { ...order(1, 'design_approved', '2026-12-10'), order_items: [{ quantity: 3 }], order_production_pieces: [{ done: true }, { done: true }, { done: false }] },
+    { ...order(2, 'design_todo', '2026-12-10'), order_items: [{ quantity: 2 }] },
+  ], today)
+  assert.equal(batches[0].pieces, 5)
+  assert.equal(batches[0].piecesDone, 2)
+})
+
 test('orders on the same day keep their order number order', () => {
   const { batches } = designBatches([
     order(12, 'design_todo', '2026-12-11'),

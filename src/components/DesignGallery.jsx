@@ -1,6 +1,8 @@
 import { designBadge, designBatches, designTotals, nextDesignState } from '../utils/orderDesign'
 import { daysBetween } from '../utils/finance'
 import { orderItemDetailLines } from '../utils/productPresentations'
+import { piecesLeft } from '../utils/printBatch'
+import ProductionChecklist from './ProductionChecklist'
 
 const ALWAYS_SHOWN = ['today', 'tomorrow']
 
@@ -19,7 +21,12 @@ function itemText(item) {
   return [`${item.quantity ?? 1} × ${item.product_name}`, ...orderItemDetailLines(item)].join(' · ')
 }
 
-function DesignRow({ order, today, onAdvance, onOpen }) {
+function batchPiecesLabel({ pieces, piecesDone }) {
+  if (!piecesDone) return piecesLabel(pieces)
+  return piecesDone >= pieces ? `${piecesLabel(pieces)} hechas` : `Faltan ${pieces - piecesDone} de ${pieces} piezas`
+}
+
+function DesignRow({ order, today, onAdvance, onOpen, inBatch, onToggleBatch, businessId, onPiecesChange }) {
   const badge = designBadge(order)
   const due = dueChip(order.estimated_delivery_date, today)
   return (
@@ -48,8 +55,45 @@ function DesignRow({ order, today, onAdvance, onOpen }) {
             {badge.nextLabel}
           </button>
         )}
+        {piecesLeft(order) > 0 && (
+          <button
+            type='button'
+            aria-pressed={inBatch}
+            aria-label={`Agregar #${order.order_number} a la tanda`}
+            onClick={(e) => { e.stopPropagation(); onToggleBatch(order) }}
+            className={`min-h-9 rounded-lg px-3 text-xs font-semibold ${inBatch ? 'bg-sky-600 text-white' : 'border border-sky-200 bg-white text-sky-800 hover:bg-sky-50'}`}
+          >
+            {inBatch ? '✓ En tanda' : '＋ Tanda'}
+          </button>
+        )}
+      </div>
+      <div className='w-full'>
+        <ProductionChecklist order={order} businessId={businessId} onPiecesChange={onPiecesChange} />
       </div>
     </li>
+  )
+}
+
+function MachineBatch({ batch, onToggleBatch, onClearBatch }) {
+  if (!batch.orders.length) return null
+  const count = batch.orders.length
+  return (
+    <section className='rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h2 className='text-base font-semibold text-sky-900'>
+          🖨️ Tanda actual <span className='text-sm font-medium text-sky-800'>{`${count === 1 ? '1 pedido' : `${count} pedidos`} · ${piecesLabel(batch.pieces)}`}</span>
+        </h2>
+        <button type='button' onClick={() => onClearBatch()} className='min-h-9 rounded-lg border border-sky-200 bg-white px-3 text-xs font-semibold text-sky-800 hover:bg-sky-100'>Vaciar tanda</button>
+      </div>
+      <ul className='mt-2 flex flex-wrap gap-1.5'>
+        {batch.orders.map(order => (
+          <li key={order.id} className='inline-flex items-center gap-1 rounded-full bg-white py-0.5 pl-3 pr-1 text-xs text-gray-800'>
+            <span>{`#${order.order_number} ${order.clients?.name || order.customer_name || ''} · ${piecesLabel(piecesLeft(order))}`}</span>
+            <button type='button' aria-label={`Quitar #${order.order_number} de la tanda`} onClick={() => onToggleBatch(order)} className='flex h-7 w-7 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100'>✕</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -64,7 +108,7 @@ function Count({ label, total, className }) {
 }
 
 /** Orders with a design state, as compact rows in delivery-day batches, to plan what to design today and tomorrow. */
-export default function DesignGallery({ orders, today, onAdvance, onOpen }) {
+export default function DesignGallery({ orders, today, onAdvance, onOpen, printBatch, onToggleBatch, onClearBatch, businessId, onPiecesChange }) {
   const { batches } = designBatches(orders, today)
   const totals = designTotals(orders)
   return (
@@ -74,6 +118,7 @@ export default function DesignGallery({ orders, today, onAdvance, onOpen }) {
         <Count label='En progreso' total={totals.design_in_progress} className='bg-violet-50 text-violet-800' />
         <Count label='Listos' total={totals.design_approved} className='bg-green-50 text-green-800' />
       </div>
+      <MachineBatch batch={printBatch} onToggleBatch={onToggleBatch} onClearBatch={onClearBatch} />
       {batches
         .filter(batch => ALWAYS_SHOWN.includes(batch.key) || batch.orders.length)
         .map(batch => (
@@ -81,12 +126,22 @@ export default function DesignGallery({ orders, today, onAdvance, onOpen }) {
             <h2 className='flex items-center gap-2 border-b border-gray-100 px-4 py-2.5 text-base font-semibold text-gray-900'>
               {batch.label}
               <span className='rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700'>{batch.orders.length}</span>
-              {batch.pieces > 0 && <span className='ml-auto text-sm font-medium text-gray-600'>{piecesLabel(batch.pieces)}</span>}
+              {batch.pieces > 0 && <span className='ml-auto text-sm font-medium text-gray-600'>{batchPiecesLabel(batch)}</span>}
             </h2>
             {batch.orders.length ? (
               <ul className='divide-y divide-gray-100'>
                 {batch.orders.map(order => (
-                  <DesignRow key={order.id} order={order} today={today} onAdvance={onAdvance} onOpen={onOpen} />
+                  <DesignRow
+                    key={order.id}
+                    order={order}
+                    today={today}
+                    onAdvance={onAdvance}
+                    onOpen={onOpen}
+                    inBatch={printBatch.ids.includes(String(order.id))}
+                    onToggleBatch={onToggleBatch}
+                    businessId={businessId}
+                    onPiecesChange={onPiecesChange}
+                  />
                 ))}
               </ul>
             ) : (

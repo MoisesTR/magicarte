@@ -236,3 +236,20 @@ test('the designs view gets the searched orders, today and the design updater', 
   assert.equal(typeof gallery.props.onAdvance, 'function')
   assert.equal(typeof gallery.props.onOpen, 'function')
 })
+
+test('the designs view keeps a machine batch on this device', async () => {
+  const saved = []
+  const first = fixture(1, { follow_up_reason: 'design_approved', order_items: [{ quantity: 2 }] })
+  const second = fixture(2, { follow_up_reason: 'design_todo', order_items: [{ quantity: 1 }] })
+  const storage = { getItem: key => (key === 'designPrintBatch' ? '["1"]' : null), setItem: (key, value) => saved.push([key, value]) }
+  const { tree, updates } = await ordersView({ orders: [first, second], viewMode: 'designs' }, storage)
+  const gallery = pathTo(tree, node => node.type === Gallery).at(-1)
+  assert.deepEqual(gallery.props.printBatch.ids, ['1'])
+  assert.equal(gallery.props.printBatch.pieces, 2)
+  assert.equal(gallery.props.businessId, 1)
+  assert.equal(typeof gallery.props.onPiecesChange, 'function')
+  gallery.props.onToggleBatch(second)
+  assert.deepEqual(updates.get('printBatchIds'), ['1', '2'])
+  gallery.props.onClearBatch()
+  assert.deepEqual(saved, [['designPrintBatch', '["1","2"]'], ['designPrintBatch', '[]']])
+})

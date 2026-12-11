@@ -74,6 +74,7 @@ async function page(file, initial, { failCreateOnce = false, failClientLink = fa
     if (name.endsWith('/autoRefresh')) return require('../src/utils/autoRefresh.js')
     if (name.endsWith('/orderNotes')) return require('../src/utils/orderNotes.js')
     if (name.endsWith('/deliveryTag')) return require('../src/utils/deliveryTag.js')
+    if (name.endsWith('/printBatch')) return require('../src/utils/printBatch.js')
     if (name.includes('/components/')) return { __esModule: true, default: props => props.children || null }
     return require(name)
   }, module, module.exports, { getItem: key => (key === 'ordersListDensity' ? 'detailed' : null) })
