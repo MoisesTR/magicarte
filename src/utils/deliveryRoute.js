@@ -1,0 +1,76 @@
+// The delivery route: home deliveries of a day, in an order the owner picks
+// on this device, with Google Maps links built from the written address.
+import { getOrderChargeTotal, getPaymentSummary } from './orderPayments.js'
+
+const OFF_ROUTE = ['completed', 'canceled']
+const OTHER_CITY = /managua|masaya|granada|le[oó]n|tipitapa|sandino|jinotepe|carazo|estel[ií]|matagalpa|chinandega|rivas|boaco|chontales|juigalpa/i
+
+/** Google Maps takes the current location plus up to 10 stops in a shared route. */
+export const MAX_ROUTE_STOPS = 10
+
+/** Home deliveries due that day (overdue ones count as today), by order number. */
+export function routeStops(orders = [], day, today) {
+  return orders
+    .filter(order => order.delivery_method === 'delivery' && !OFF_ROUTE.includes(order.status) && order.estimated_delivery_date)
+    .filter(order => (day === today ? order.estimated_delivery_date <= today : order.estimated_delivery_date === day))
+    .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
+    .map(order => ({
+      id: String(order.id),
+      order,
+      name: order.recipient_name || order.clients?.name || order.customer_name || '',
+      phone: (order.recipient_name && order.recipient_phone) || order.customer_phone || '',
+      address: String(order.delivery_address || '').trim(),
+      collect: getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance,
+    }))
+}
+
+/** Stops in the saved order; stops not saved yet follow in their own order. */
+export function sortStops(stops, savedIds = []) {
+  const rank = new Map(savedIds.map((id, index) => [id, index]))
+  const saved = stops.filter(stop => rank.has(stop.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id))
+  return [...saved, ...stops.filter(stop => !rank.has(stop.id))]
+}
+
+export function moveStop(ids, id, delta) {
+  const from = ids.indexOf(id)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= ids.length) return ids
+  const next = [...ids]
+  next.splice(to, 0, next.splice(from, 1)[0])
+  return next
+}
+
+/** Saved stop order per day; anything unreadable starts empty. */
+export function parseRouteOrder(text) {
+  try {
+    const saved = JSON.parse(text)
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
+    return Object.fromEntries(Object.entries(saved)
+      .filter(([, ids]) => Array.isArray(ids))
+      .map(([day, ids]) => [day, ids.filter(id => id != null).map(String)]))
+  } catch {
+    return {}
+  }
+}
+
+export function keepRouteDays(saved, days) {
+  return Object.fromEntries(Object.entries(saved).filter(([day]) => days.includes(day)))
+}
+
+function mapsQuery(address) {
+  if (/nicaragua/i.test(address)) return address
+  return OTHER_CITY.test(address) ? `${address}, Nicaragua` : `${address}, Managua, Nicaragua`
+}
+
+export function mapsSearchUrl(address) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery(address))}`
+}
+
+/** Directions from the current location through the stops with an address; null when none has one. */
+export function routeMapsUrl(stops) {
+  const places = stops.filter(stop => stop.address).slice(0, MAX_ROUTE_STOPS).map(stop => mapsQuery(stop.address))
+  if (!places.length) return null
+  const params = new URLSearchParams({ api: '1', travelmode: 'driving', destination: places.at(-1) })
+  if (places.length > 1) params.set('waypoints', places.slice(0, -1).join('|'))
+  return `https://www.google.com/maps/dir/?${params.toString().replace(/\+/g, '%20')}`
+}

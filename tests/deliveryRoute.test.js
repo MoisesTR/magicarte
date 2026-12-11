@@ -1,0 +1,159 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { transform } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import {
+  routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
+} from '../src/utils/deliveryRoute.js'
+
+const require = createRequire(import.meta.url)
+const today = '2026-12-10'
+const tomorrow = '2026-12-11'
+
+const order = (order_number, fields = {}) => ({
+  id: `o${order_number}`, order_number, status: 'confirmed', delivery_method: 'delivery',
+  delivery_address: `Dirección de prueba ${order_number}`, estimated_delivery_date: today,
+  customer_name: 'Cliente de prueba', customer_phone: '88880000', total_amount: 400, delivery_fee: 0,
+  order_items: [], order_payments: [], ...fields,
+})
+
+test('the route has the home deliveries of the day, with overdue ones joining today', () => {
+  const orders = [
+    order(3), order(1, { estimated_delivery_date: '2026-12-08' }), order(2, { estimated_delivery_date: tomorrow }),
+    order(4, { delivery_method: 'pickup' }), order(5, { status: 'completed' }), order(6, { status: 'canceled' }),
+    order(7, { status: 'ready' }), order(8, { estimated_delivery_date: null }),
+  ]
+  assert.deepEqual(routeStops(orders, today, today).map(s => s.order.order_number), [1, 3, 7])
+  assert.deepEqual(routeStops(orders, tomorrow, today).map(s => s.order.order_number), [2])
+})
+
+test('each stop says who receives it, where, the phone and what is left to collect', () => {
+  const [gift, paid, missing] = routeStops([
+    order(1, { recipient_name: 'Destinatario de prueba', recipient_phone: '87770000', total_amount: 380, delivery_fee: 70, order_payments: [{ amount: 200, method: 'efectivo' }] }),
+    order(2, { order_payments: [{ amount: 400, method: 'transferencia' }] }),
+    order(3, { delivery_address: '  ' }),
+  ], today, today)
+  assert.deepEqual([gift.name, gift.phone, gift.address, gift.collect], ['Destinatario de prueba', '87770000', 'Dirección de prueba 1', 250])
+  assert.equal(paid.collect, 0)
+  assert.equal(missing.address, '')
+})
+
+test('the saved stop order comes first and new stops follow by order number', () => {
+  const stops = routeStops([order(1), order(2), order(3)], today, today)
+  assert.deepEqual(sortStops(stops, ['o3', 'gone', 'o1']).map(s => s.id), ['o3', 'o1', 'o2'])
+})
+
+test('a stop moves up or down and stays put at the ends', () => {
+  assert.deepEqual(moveStop(['a', 'b', 'c'], 'c', -1), ['a', 'c', 'b'])
+  assert.deepEqual(moveStop(['a', 'b', 'c'], 'a', 1), ['b', 'a', 'c'])
+  assert.deepEqual(moveStop(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c'])
+})
+
+test('the saved route order is read back per day and only today and tomorrow are kept', () => {
+  assert.deepEqual(parseRouteOrder('{"2026-12-10":["o1",2]}'), { '2026-12-10': ['o1', '2'] })
+  assert.deepEqual(parseRouteOrder('nope'), {})
+  assert.deepEqual(parseRouteOrder('["o1"]'), {})
+  assert.deepEqual(keepRouteDays({ '2026-12-09': ['x'], [today]: ['a'], [tomorrow]: ['b'] }, [today, tomorrow]), { [today]: ['a'], [tomorrow]: ['b'] })
+})
+
+test('a map search adds Managua unless the address names a city', () => {
+  assert.equal(mapsSearchUrl('Rotonda Rubén Darío 2c al sur'), 'https://www.google.com/maps/search/?api=1&query=Rotonda%20Rub%C3%A9n%20Dar%C3%ADo%202c%20al%20sur%2C%20Managua%2C%20Nicaragua')
+  assert.match(mapsSearchUrl('Parque central, Masaya'), /Masaya%2C%20Nicaragua$/)
+  assert.match(mapsSearchUrl('Iglesia, León, Nicaragua'), /Nicaragua$/)
+  assert.doesNotMatch(mapsSearchUrl('Iglesia, León, Nicaragua'), /Nicaragua%2C%20Nicaragua/)
+})
+
+test('the full route opens Google Maps with the stops in order, from where you are', () => {
+  const stops = routeStops([order(1), order(2, { delivery_address: '' }), order(3)], today, today)
+  const url = new URL(routeMapsUrl(stops))
+  assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/dir/')
+  assert.equal(url.searchParams.get('api'), '1')
+  assert.equal(url.searchParams.get('origin'), null, 'starts from the current location')
+  assert.equal(url.searchParams.get('waypoints'), 'Dirección de prueba 1, Managua, Nicaragua')
+  assert.equal(url.searchParams.get('destination'), 'Dirección de prueba 3, Managua, Nicaragua')
+  assert.equal(routeMapsUrl([]), null)
+  const many = routeStops(Array.from({ length: 12 }, (_, i) => order(i + 1)), today, today)
+  const long = new URL(routeMapsUrl(many))
+  assert.equal(long.searchParams.get('waypoints').split('|').length, MAX_ROUTE_STOPS - 1)
+  assert.match(long.searchParams.get('destination'), new RegExp(`prueba ${MAX_ROUTE_STOPS},`))
+})
+
+async function loadRoute(hooks = null) {
+  const compile = async (path, resolve) => {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8')
+    const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
+    const module = { exports: {} }
+    new Function('require', 'module', 'exports', code)(resolve, module, module.exports)
+    return module.exports.default
+  }
+  const utils = name => require(`../src/utils/${name.split('/').pop()}.js`)
+  const countdown = await compile('../src/components/DeliveryCountdown.jsx', name => (name.includes('/utils/') ? utils(name) : require(name)))
+  return compile('../src/components/DeliveryRoute.jsx', name => {
+    if (name.endsWith('/DeliveryCountdown')) return countdown
+    if (name === 'react' && hooks) return { ...React, ...hooks }
+    return name.includes('/utils/') ? utils(name) : require(name)
+  })
+}
+
+const props = { today, routeOrder: {}, onRouteOrderChange() {}, onOpen() {} }
+
+function find(tree, predicate) {
+  if (Array.isArray(tree)) { for (const child of tree) { const hit = find(child, predicate); if (hit) return hit } return null }
+  if (!React.isValidElement(tree)) return null
+  if (typeof tree.type === 'function') return find(tree.type(tree.props), predicate)
+  return predicate(tree) ? tree : find(tree.props.children, predicate)
+}
+
+test('the route screen lists the stops in the saved order with what to collect', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, {
+    ...props,
+    routeOrder: { [today]: ['o2', 'o1'] },
+    orders: [order(1, { order_payments: [{ amount: 400, method: 'efectivo' }] }), order(2), order(3, { estimated_delivery_date: tomorrow })],
+  }))
+  assert.match(html, /Hoy \(2\)/)
+  assert.match(html, /Mañana \(1\)/)
+  assert.match(html, /2 entregas · Cobrar C\$\s?400/)
+  assert.ok(html.indexOf('#2') < html.indexOf('#1'), 'saved order first')
+  assert.match(html, /Abrir ruta en Google Maps/)
+  assert.match(html, /href="tel:88880000"/)
+  assert.match(html, /Pagado/)
+  assert.match(html, /role="tooltip"/, 'the countdown chip shows the exact day')
+})
+
+test('stops without an address are flagged and left out of the map route', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [order(1, { delivery_address: '' })] }))
+  assert.match(html, /Falta dirección/)
+  assert.match(html, /1 sin dirección: no entra en la ruta del mapa\./)
+  assert.doesNotMatch(html, /Abrir ruta en Google Maps/)
+})
+
+test('an empty day says there is nothing to deliver', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [] }))
+  assert.match(html, /No hay entregas a domicilio para hoy\./)
+})
+
+test('moving a stop saves the new order for that day', async () => {
+  const calls = []
+  const Route = await loadRoute({ useState: initial => [initial, () => {}] })
+  const tree = Route({ ...props, orders: [order(1), order(2)], onRouteOrderChange: (...args) => calls.push(args) })
+  find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Subir #2').props.onClick()
+  assert.deepEqual(calls, [[today, ['o2', 'o1']]])
+  const open = []
+  const Opened = Route({ ...props, orders: [order(1)], onOpen: o => open.push(o.id) })
+  find(Opened, node => node.type === 'button' && node.props['aria-label'] === 'Abrir pedido #1').props.onClick()
+  assert.deepEqual(open, ['o1'])
+})
+
+test('the day switch shows tomorrow', async () => {
+  const Route = await loadRoute({ useState: () => ['tomorrow', () => {}] })
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [order(1), order(2, { estimated_delivery_date: tomorrow })] }))
+  assert.match(html, /1 entrega · Cobrar/)
+  assert.match(html, /#2/)
+  assert.doesNotMatch(html, /#1</)
+})
