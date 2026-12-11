@@ -11,12 +11,23 @@ const Checklist = ({ order, businessId }) => React.createElement('i', { 'data-ch
 const emptyBatch = { ids: [], groups: [], pieces: 0 }
 const today = '2026-12-10'
 
+async function compile(path, resolve) {
+  const source = await readFile(new URL(path, import.meta.url), 'utf8')
+  const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
+  const module = { exports: {} }
+  new Function('require', 'module', 'exports', code)(resolve, module, module.exports)
+  return module.exports.default
+}
+const utils = name => require(`../src/utils/${name.split('/').pop()}.js`)
+const countdown = await compile('../src/components/DeliveryCountdown.jsx', name => (name.includes('/utils/') ? utils(name) : require(name)))
+
 async function loadGallery(hooks = null) {
   const source = await readFile(new URL('../src/components/DesignGallery.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const module = { exports: {} }
   const resolve = name => {
     if (name.endsWith('/ProductionChecklist')) return Checklist
+    if (name.endsWith('/DeliveryCountdown')) return countdown
     if (name === 'react' && hooks) return { ...React, ...hooks }
     return name.includes('/utils/') ? require(`../src/utils/${name.split('/').pop()}.js`) : require(name)
   }
@@ -107,8 +118,10 @@ test('each card says when it is due; overdue ones say so', async () => {
   ] })
   assert.match(html, /Vencido \(2d\)/)
   assert.match(html, /Mañana/)
-  assert.match(html, /En 4 días/)
+  assert.match(html, />4 días</)
   assert.match(html, /Próximos días/)
+  assert.match(html, /role="tooltip"[^]*?lunes 14 de diciembre de 2026/, 'the chip shows the exact delivery day')
+  assert.match(html, /<li class="relative /, 'the tooltip stays inside the row')
 })
 
 test('the step button advances the design without opening the order', async () => {

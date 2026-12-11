@@ -9,23 +9,12 @@ test('a delivery date reads as the full weekday and date', () => {
   assert.equal(longDateLabel(null), '')
 })
 
-test('hovering the board countdown shows the exact delivery day right away', async () => {
+test('every delivery countdown in the orders page uses the shared chip with the exact day', async () => {
   const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
-  const countdown = source.slice(source.indexOf('{countdown.text}') - 600, source.indexOf('{countdown.text}') + 600)
-  assert.match(countdown, /className=\{`group px-2/)
-  assert.match(countdown, /role='tooltip'[^>]*group-hover:block[^>]*>[\s\S]*Entrega[\s\S]*first-letter:uppercase'>\{longDateLabel\(order\.estimated_delivery_date\)\}/)
-  assert.doesNotMatch(countdown, /cursor-help/)
-})
-
-test('the delivery tooltip stays inside the card instead of being cut at the column edge', async () => {
-  const source = await readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
-  const countdown = source.slice(source.indexOf('{countdown.text}') - 1500, source.indexOf('{countdown.text}') + 600)
-  assert.match(countdown, /<div className='relative flex items-center justify-between gap-1 flex-wrap'>/)
-  const tooltip = countdown.match(/role='tooltip' className='([^']+)'/)[1]
-  assert.match(tooltip, /\binset-x-0\b/)
-  assert.match(tooltip, /\bmx-auto\b/)
-  assert.match(tooltip, /\bw-fit\b/)
-  assert.doesNotMatch(tooltip, /whitespace-nowrap|-translate-x-1\/2|left-1\/2/)
+  assert.doesNotMatch(source, /getDeliveryCountdown/)
+  assert.equal((source.match(/<DeliveryCountdown /g) || []).length, 2, 'board card and order detail')
+  const board = source.slice(source.indexOf("<div className='relative flex items-center justify-between gap-1 flex-wrap'>"))
+  assert.match(board.slice(0, 2500), /<DeliveryCountdown /, 'the board tooltip stays inside the card')
 })
 
 test('the admin menu lists Pedidos, Finanzas, Productos, Inventario, Clientes and Notas in that order', async () => {

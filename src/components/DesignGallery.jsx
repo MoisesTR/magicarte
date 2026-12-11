@@ -1,22 +1,13 @@
 import { useState } from 'react'
 import { designBadge, designBatches, designTotals, nextDesignState } from '../utils/orderDesign'
-import { daysBetween } from '../utils/finance'
 import { orderItemDetailLines } from '../utils/productPresentations'
 import { missingPieces, piecesLeft } from '../utils/printBatch'
 import ProductionChecklist from './ProductionChecklist'
+import DeliveryCountdown from './DeliveryCountdown'
 
 const ALWAYS_SHOWN = ['today', 'tomorrow']
 
 const piecesLabel = pieces => (pieces === 1 ? '1 pieza' : `${pieces} piezas`)
-
-function dueChip(date, today) {
-  if (!date) return null
-  const days = daysBetween(today, date)
-  if (days < 0) return { text: `Vencido (${-days}d)`, className: 'bg-red-700 text-white' }
-  if (days === 0) return { text: 'Hoy', className: 'bg-red-600 text-white' }
-  if (days === 1) return { text: 'Mañana', className: 'bg-orange-600 text-white' }
-  return { text: `En ${days} días`, className: 'bg-gray-100 text-gray-700' }
-}
 
 function itemText(item) {
   return [`${item.quantity ?? 1} × ${item.product_name}`, ...orderItemDetailLines(item)].join(' · ')
@@ -69,9 +60,8 @@ function DesignRow({ order, today, onAdvance, onOpen, printBatch, onAddToBatch, 
   const missing = missingPieces(order)
   const chosen = missing.filter(piece => printBatch.ids.includes(String(piece.id)))
   const badge = designBadge(order)
-  const due = dueChip(order.estimated_delivery_date, today)
   return (
-    <li className='flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3'>
+    <li className='relative flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3'>
       <button type='button' onClick={() => onOpen(order)} aria-label={`Abrir pedido #${order.order_number}`} className='min-w-0 flex-1 text-left'>
         <span className='flex flex-wrap items-baseline gap-x-2'>
           <span className='font-bold text-gray-900'>#{order.order_number}</span>
@@ -85,7 +75,7 @@ function DesignRow({ order, today, onAdvance, onOpen, printBatch, onAddToBatch, 
         )}
       </button>
       <div className='flex flex-wrap items-center gap-1.5'>
-        {due && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${due.className}`}>{due.text}</span>}
+        <DeliveryCountdown date={order.estimated_delivery_date} status={order.status} today={today} />
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
         {badge.nextLabel && (
           <button

@@ -1,5 +1,5 @@
 import { normalizePhone } from '../utils/phone'
-import { nicaraguaToday, nicaraguaWeek, addDays, daysBetween, longDateLabel, moneyNIO, nicaraguaDateLabel } from '../utils/finance'
+import { nicaraguaToday, nicaraguaWeek, addDays, longDateLabel, moneyNIO, nicaraguaDateLabel } from '../utils/finance'
 import { replaceOrderItems } from '../utils/orderItemsSave'
 import { resolveOrderClient, phoneToLearn } from '../utils/orderClientLink'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
@@ -10,6 +10,7 @@ import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orde
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
 import DesignGallery from '../components/DesignGallery'
+import DeliveryCountdown from '../components/DeliveryCountdown'
 import { activePrintBatch, addOrderToBatch, mergePieceRows, missingPieces, parsePrintBatch, togglePrintBatch, withoutPieces } from '../utils/printBatch'
 import { createProductionPieces, markProductionPiecesDone } from '../data/productionPieces'
 import OrderNotePeek from '../components/OrderNotePeek'
@@ -902,18 +903,6 @@ export default function Orders() {
     pickup: 'Recoger en Tienda'
   }
 
-  const getDeliveryCountdown = (deliveryDate, status) => {
-    if (!deliveryDate || status === 'completed' || status === 'canceled') return null
-    const diffDays = daysBetween(nicaraguaToday(), deliveryDate)
-
-    if (diffDays < 0) return { text: `Vencido (${Math.abs(diffDays)}d)`, color: 'bg-red-700 text-white' }
-    if (diffDays === 0) return { text: 'Hoy', color: 'bg-red-600 text-white' }
-    if (diffDays === 1) return { text: 'Mañana', color: 'bg-orange-600 text-white' }
-    if (diffDays <= 3) return { text: `${diffDays} días`, color: 'bg-amber-500 text-white' }
-    if (diffDays <= 7) return { text: `${diffDays} días`, color: 'bg-sky-100 text-sky-800 border border-sky-300' }
-    return { text: `${diffDays} días`, color: 'bg-emerald-100 text-emerald-800 border border-emerald-300' }
-  }
-
   const fmtPhone = (p) => normalizePhone(p).replace(/(.{4})/g, '$1-').replace(/-$/, '') || ''
 
   const printItemOptions = item => orderItemDetailLines(item).map(line => `<div class="item">${escapePresentationHtml(line)}</div>`).join('')
@@ -1569,7 +1558,6 @@ export default function Orders() {
                         )}
                         {colOrders.map(order => {
                           const orderPieces = (order.order_items || []).reduce((sum, item) => sum + piecesForItem(item), 0)
-                          const countdown = getDeliveryCountdown(order.estimated_delivery_date, order.status)
                           const paySummary = getPaymentSummary(order.order_payments, getOrderChargeTotal(order))
                           const payMethodsUsed = [...new Set((order.order_payments || []).map(p => p.method))]
                           return (
@@ -1623,15 +1611,7 @@ export default function Orders() {
                                   </span>
                                 ))}
 
-                                {countdown && (
-                                  <span className={`group px-2 py-0.5 rounded-lg text-xs font-bold ${countdown.color}`}>
-                                    {countdown.text}
-                                    <span role='tooltip' className='pointer-events-none absolute inset-x-0 bottom-full z-20 mx-auto mb-2 hidden w-fit max-w-full rounded-lg bg-gray-900 px-3 py-1.5 text-center text-white shadow-lg group-hover:block'>
-                                      <span className='block text-[10px] font-semibold uppercase tracking-wide text-gray-400'>Entrega</span>
-                                      <span className='block text-xs font-semibold first-letter:uppercase'>{longDateLabel(order.estimated_delivery_date)}</span>
-                                    </span>
-                                  </span>
-                                )}
+                                <DeliveryCountdown date={order.estimated_delivery_date} status={order.status} today={today} />
                               </div>
 	                              {order.estimated_delivery_date && (
 	                                <div className='text-xs text-gray-400 mt-1.5' title={`Entrega: ${longDateLabel(order.estimated_delivery_date)}`}>
@@ -1746,15 +1726,13 @@ export default function Orders() {
                         )}
                         <p className='text-sm text-gray-500 mt-1'>Registrado: {nicaraguaDateLabel(order.created_at)}</p>
                         {order.estimated_delivery_date && (
-                          <div className='mt-1'>
+                          <div className='relative mt-1'>
                             <p className='text-sm text-gray-600'>
                               Entrega: {new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString('es-NI')}
                             </p>
-                            {getDeliveryCountdown(order.estimated_delivery_date, order.status) && (
-                              <span className={`inline-block mt-1 px-3 py-1 rounded-lg text-sm font-bold ${getDeliveryCountdown(order.estimated_delivery_date, order.status).color}`}>
-                                {getDeliveryCountdown(order.estimated_delivery_date, order.status).text}
-                              </span>
-                            )}
+                            <span className='mt-1 inline-block'>
+                              <DeliveryCountdown large date={order.estimated_delivery_date} status={order.status} today={today} />
+                            </span>
                           </div>
                         )}
                       </div>

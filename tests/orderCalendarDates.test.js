@@ -44,7 +44,8 @@ for (const path of ['src/pages/Orders.jsx', 'src/pages/hikari/Orders.jsx', 'src/
 test('order filters and relative defaults use the shared Managua calendar primitives', async () => {
   const source = await readFile('src/pages/Orders.jsx', 'utf8')
   assert.match(source, /nicaraguaWeek\(/)
-  assert.match(source, /daysBetween\(nicaraguaToday\(\), deliveryDate\)/)
+  assert.match(source, /<DeliveryCountdown [^>]*today=\{today\}/, 'countdowns count from the Managua today of nicaraguaWeek')
+  assert.match(await readFile('src/utils/deliveryCountdown.js', 'utf8'), /daysBetween\(today, date\)/)
   assert.match(source, /addDays\(formData\.order_date \|\| nicaraguaToday\(\), days\)/)
   assert.doesNotMatch(source, /SHOW_WHATSAPP_REMINDER|follow_up_date/, 'removed reminder shortcuts no longer need calendar defaults')
   assert.doesNotMatch(source, /const today = new Date\(\)/)
