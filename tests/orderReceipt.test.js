@@ -62,11 +62,22 @@ test('items keep quantity, unit price, subtotal and the set they came in', () =>
   assert.equal(items[1].detail, 'Set de 3 Esferas (3 piezas)')
 })
 
-test('a pickup with no agreed point reads as delivery still to confirm', () => {
-  const { delivery } = orderReceipt(baseOrder)
-  assert.equal(delivery.label, 'Entrega por confirmar')
-  assert.equal(delivery.detail, null)
-  assert.equal(delivery.date, '2026-12-08')
+test('a pickup with no named point is a store pickup with no shipping to confirm', () => {
+  const receipt = orderReceipt(baseOrder)
+  assert.equal(receipt.delivery.label, 'Retiro en tienda')
+  assert.equal(receipt.delivery.detail, null)
+  assert.equal(receipt.delivery.date, '2026-12-08')
+  assert.equal(receipt.deliveryPending, false)
+  const rows = receiptRows(receipt, (value) => `C$${value}`).map(row => [row.text, row.right || ''].join(' | '))
+  assert.ok(rows.includes('Total | C$1200'))
+  assert.ok(!rows.some(row => row.startsWith('Envío') || row.includes('sin envío') || row.includes('por confirmar')))
+})
+
+test('a pickup at another written place keeps that place as the detail', () => {
+  const { delivery, deliveryPending } = orderReceipt({ ...baseOrder, delivery_address: 'Local de ejemplo' })
+  assert.equal(delivery.label, 'Retiro en tienda')
+  assert.equal(delivery.detail, 'Local de ejemplo')
+  assert.equal(deliveryPending, false)
 })
 
 test('a pickup names only the point written on the order', () => {
@@ -120,11 +131,10 @@ test('the drawn rows carry the totals, payments and balance customers need', () 
     ...baseOrder,
     order_payments: [{ amount: 600, method: 'transferencia', paid_at: '2026-12-04' }],
   }), money).map(row => [row.text, row.right || ''].join(' | '))
-  assert.ok(rows.includes('Total (sin envío) | C$1200'))
-  assert.ok(rows.includes('Envío | Por confirmar'))
+  assert.ok(rows.includes('Total | C$1200'))
   assert.ok(rows.some(row => row.startsWith('Transferencia') && row.endsWith('C$600')))
   assert.ok(rows.includes('Saldo pendiente | C$600'))
-  assert.ok(rows.includes('Entrega por confirmar | '))
+  assert.ok(rows.includes('Retiro en tienda | '))
 })
 
 test('a pending order shows the deposit to pay instead of a balance', () => {

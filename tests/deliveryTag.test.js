@@ -25,9 +25,11 @@ test('a pickup names the agreed point', () => {
   assert.equal(deliveryTag({ delivery_method: 'pickup', delivery_address: 'Campo Bruce' }).key, 'pickup:Campo Bruce')
 })
 
-test('a pickup without a point is undecided, since pickup is the form default', () => {
+test('a pickup without a named point is a store pickup, not an undecided delivery', () => {
   const tag = deliveryTag({ delivery_method: 'pickup', delivery_address: null })
-  assert.deepEqual(tag, { key: 'pending', icon: '❓', text: 'Entrega por confirmar', fee: 0, pending: true })
+  assert.deepEqual(tag, { key: 'pickup:Tienda', icon: '📍', text: 'Retira · Tienda', fee: 0, pending: false })
+  const written = deliveryTag({ delivery_method: 'pickup', delivery_address: ' Local de ejemplo ' })
+  assert.deepEqual(written, { key: 'pickup:Tienda', icon: '📍', text: 'Retira · Tienda · Local de ejemplo', fee: 0, pending: false })
 })
 
 test('pickup points are recognized from free text', () => {
@@ -48,7 +50,8 @@ test('groups count orders per delivery kind, with undecided ones last', () => {
     { key: 'delivery', icon: '🛵', label: 'Delivery', count: 2 },
     { key: 'pickup:Campo Bruce', icon: '📍', label: 'Campo Bruce', count: 1 },
     { key: 'pickup:Puente El Edén', icon: '📍', label: 'Puente El Edén', count: 1 },
-    { key: 'pending', icon: '❓', label: 'Por confirmar', count: 2 },
+    { key: 'pickup:Tienda', icon: '📍', label: 'Tienda', count: 1 },
+    { key: 'pending', icon: '❓', label: 'Por confirmar', count: 1 },
   ])
 })
 

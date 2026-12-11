@@ -24,9 +24,9 @@ export function receiptDate(value) {
 function deliveryOf(order) {
   const address = String(order.delivery_address || '').trim()
   if (order.delivery_method !== 'delivery') {
-    // "pickup" is the order form's default, so without a named point nothing was agreed yet.
+    // "Recoger en Tienda": a named meeting point, otherwise the store, with any other place as detail.
     const point = pickupPointOf(address)
-    return { label: point ? `Retiro en ${point}` : 'Entrega por confirmar', detail: null, date: order.estimated_delivery_date || null }
+    return { label: point ? `Retiro en ${point}` : 'Retiro en tienda', detail: point ? null : address || null, date: order.estimated_delivery_date || null }
   }
   if (/cargo\s*trans/i.test(address)) {
     return { label: 'Envío por CargoTrans', detail: address, date: order.estimated_delivery_date || null }
@@ -51,8 +51,8 @@ export function orderReceipt(order) {
   const total = getOrderChargeTotal(order)
   const delivery = deliveryOf(order)
   const fee = toNumber(order.delivery_fee)
-  // The shipping cost is unknown while the delivery is undecided, or for a Managua delivery not yet priced.
-  const deliveryPending = delivery.label === 'Entrega por confirmar' || (delivery.label === 'Delivery en Managua' && fee <= 0)
+  // Only a Managua delivery not yet priced leaves the shipping cost unknown; a pickup has none.
+  const deliveryPending = delivery.label === 'Delivery en Managua' && fee <= 0
   const summary = getPaymentSummary(order.order_payments, total)
   const stage = summary.status === 'unpaid' ? 'pending' : summary.status === 'paid' ? 'paid' : 'deposit'
   return {

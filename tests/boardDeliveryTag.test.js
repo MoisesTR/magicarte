@@ -27,9 +27,15 @@ test('a card tag shows where a delivery goes and what it costs', async () => {
 })
 
 test('an undecided delivery stands out on the card', async () => {
-  const html = await renderTag({ delivery_method: 'pickup', delivery_address: '' })
-  assert.match(html, /Entrega por confirmar/)
+  const html = await renderTag({ delivery_method: 'delivery', delivery_address: '' })
+  assert.match(html, /Delivery · falta dirección/)
   assert.match(html, /bg-amber-50/)
+})
+
+test('a store pickup reads as a calm pickup tag, not an undecided one', async () => {
+  const html = await renderTag({ delivery_method: 'pickup', delivery_address: '' })
+  assert.match(html, /Retira · Tienda/)
+  assert.doesNotMatch(html, /bg-amber-50|por confirmar/)
 })
 
 test('the ready column summary counts each delivery kind', async () => {
@@ -37,15 +43,17 @@ test('the ready column summary counts each delivery kind', async () => {
     { delivery_method: 'delivery', delivery_address: 'Bolonia' },
     { delivery_method: 'pickup', delivery_address: 'Puente El Edén' },
     { delivery_method: 'pickup', delivery_address: '' },
+    { delivery_method: 'delivery', delivery_address: '' },
   ] })
   assert.match(html, /Delivery[\s\S]*1/)
   assert.match(html, /Puente El Edén[\s\S]*1/)
+  assert.match(html, /Tienda[\s\S]*1/)
   assert.match(html, /Por confirmar[\s\S]*1/)
-  assert.equal((html.match(/aria-pressed="false"/g) || []).length, 3)
+  assert.equal((html.match(/aria-pressed="false"/g) || []).length, 4)
 })
 
 test('the selected summary group is marked as pressed', async () => {
-  const html = await renderSummary({ selected: 'pending', orders: [{ delivery_method: 'pickup' }, { delivery_method: 'delivery', delivery_address: 'Bolonia' }] })
+  const html = await renderSummary({ selected: 'pending', orders: [{ delivery_method: 'delivery' }, { delivery_method: 'delivery', delivery_address: 'Bolonia' }] })
   assert.match(html, /aria-pressed="true"[^>]*>[\s\S]*?Por confirmar/)
 })
 

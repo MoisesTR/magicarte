@@ -1,5 +1,5 @@
 // How and where an order is delivered, read from what the order form stores.
-// "pickup" is the form's default, so a pickup without a named point is undecided.
+// "pickup" is the explicit "Recoger en Tienda" choice: a named point, otherwise the store.
 
 const PICKUP_POINTS = [
   { pattern: /puente\s+(el\s+)?ed[eé]n|\bed[eé]n\b/i, name: 'Puente El Edén' },
@@ -25,7 +25,7 @@ export function deliveryTag(order) {
   }
   const point = pickupPointOf(address)
   if (point) return { key: `pickup:${point}`, icon: '📍', text: `Retira · ${point}`, fee: 0, pending: false }
-  return { key: 'pending', icon: '❓', text: 'Entrega por confirmar', fee: 0, pending: true }
+  return { key: 'pickup:Tienda', icon: '📍', text: ['Retira · Tienda', address].filter(Boolean).join(' · '), fee: 0, pending: false }
 }
 
 /** Orders counted per delivery kind: delivery, CargoTrans, each pickup point, then undecided. */
