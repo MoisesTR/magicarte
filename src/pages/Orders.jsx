@@ -15,7 +15,7 @@ import OrderCompactRow from '../components/OrderCompactRow'
 import ProductionChecklist from '../components/ProductionChecklist'
 import DeliveryTag from '../components/DeliveryTag'
 import DeliverySummary from '../components/DeliverySummary'
-import { deliveryTag } from '../utils/deliveryTag'
+import { deliveryTag, pickupPointOf, PICKUP_POINT_NAMES } from '../utils/deliveryTag'
 import { orderNoteFields } from '../utils/orderNotes'
 import { designState, designPayload, designLabels, designSnapshot, summarizeDesigns, matchesDesignFilter } from '../utils/orderDesign'
 import PiecesToProducePanel from '../components/PiecesToProducePanel'
@@ -517,6 +517,8 @@ export default function Orders() {
       }
 
       let orderId
+      // A pickup stores only its named point; an empty place means the store.
+      if (orderData.delivery_method === 'pickup') orderData.delivery_address = pickupPointOf(orderData.delivery_address)
       if (isMagicArte) orderData.sold_by = formData.sold_by || null
       // Design approval lives in the follow-up columns; only design values are written or cleared.
       Object.assign(orderData, designPayload(editingOrder, formData.design_state))
@@ -2007,15 +2009,17 @@ export default function Orders() {
                         />
                       </div>
 
-                      <div>
-                        <label className='block text-xs font-medium text-gray-600 mb-1.5'>Dirección de Entrega</label>
-                        <input
-                          type='text'
-                          value={formData.delivery_address}
-                          onChange={(e) => setFormData({ ...formData, delivery_address: e.target.value })}
-                          className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
-                        />
-                      </div>
+                      {formData.delivery_method !== 'pickup' && (
+                        <div>
+                          <label className='block text-xs font-medium text-gray-600 mb-1.5'>Dirección de Entrega</label>
+                          <input
+                            type='text'
+                            value={formData.delivery_address}
+                            onChange={(e) => setFormData({ ...formData, delivery_address: e.target.value })}
+                            className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2337,6 +2341,23 @@ export default function Orders() {
                             className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
                             placeholder='Si es diferente al cliente'
                           />
+                        </div>
+                      </div>
+                    )}
+                    {formData.delivery_method === 'pickup' && (
+                      <div className='grid grid-cols-1 md:grid-cols-3 gap-3 mt-3'>
+                        <div>
+                          <label htmlFor='order-pickup-point' className='block text-xs font-medium text-gray-600 mb-1.5'>Lugar de retiro</label>
+                          <select
+                            id='order-pickup-point'
+                            value={pickupPointOf(formData.delivery_address) || ''}
+                            onChange={(e) => setFormData({ ...formData, delivery_address: e.target.value })}
+                            className='w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#51c879] focus:border-transparent text-sm'
+                          >
+                            {[['', 'Tienda'], ...PICKUP_POINT_NAMES.map(name => [name, name])].map(([value, label]) => (
+                              <option key={label} value={value}>{label}</option>
+                            ))}
+                          </select>
                         </div>
                       </div>
                     )}

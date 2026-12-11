@@ -6,6 +6,9 @@ const PICKUP_POINTS = [
   { pattern: /campo\s+bruce/i, name: 'Campo Bruce' },
 ]
 
+/** Named pickup points the order form offers, besides the store. */
+export const PICKUP_POINT_NAMES = PICKUP_POINTS.map(({ name }) => name)
+
 const toNumber = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 
 /** Pickup point named in free text (the order's address field), or null. */

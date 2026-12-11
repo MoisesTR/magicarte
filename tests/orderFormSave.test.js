@@ -208,3 +208,47 @@ test('a different business using the fallback page neither shows nor writes the 
   await find(editor, node => node.type === 'form').props.onSubmit({ preventDefault() {} })
   assert.equal(Object.hasOwn(h.calls.find(([name]) => name === 'updateOrder')[2], 'sold_by'), false)
 })
+
+const pickupField = tree => {
+  const label = find(tree, node => node.type === 'label' && node.props.children === 'Lugar de retiro')
+  return label && find(tree, node => node.type === 'select' && node.props.id === label.props.htmlFor)
+}
+const addressLabel = tree => find(tree, node => node.type === 'label' && node.props.children === 'Dirección de Entrega')
+const pickupForm = (fields = {}) => ({ ...orderForm({ customer_name: 'Cliente de prueba' }), delivery_method: 'pickup', ...fields })
+
+test('a store pickup asks where it is picked up instead of a delivery address', async () => {
+  const h = await page(magicOrdersPage, pickupForm(), { businessSlug: 'magicarte' })
+  const tree = h.render()
+  const select = pickupField(tree)
+  assert.ok(select, 'the labelled pickup place select is visible')
+  assert.ok(!addressLabel(tree), 'no delivery address for a pickup')
+  assert.equal(select.props.value, '')
+  assert.deepEqual(select.props.children.flat().map(option => [option.props.value, option.props.children]), [
+    ['', 'Tienda'], ['Puente El Edén', 'Puente El Edén'], ['Campo Bruce', 'Campo Bruce'],
+  ])
+  select.props.onChange({ target: { value: 'Puente El Edén' } })
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  const saved = h.calls.find(([name]) => name === 'createOrder')[1]
+  assert.equal(saved.delivery_method, 'pickup')
+  assert.equal(saved.delivery_address, 'Puente El Edén')
+})
+
+test('a store pickup saves no address, even when the client has a home address', async () => {
+  const h = await page(magicOrdersPage, pickupForm({ delivery_address: 'Barrio Ejemplo, casa 1' }), { businessSlug: 'magicarte' })
+  assert.equal(pickupField(h.render()).props.value, '')
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(h.calls.find(([name]) => name === 'createOrder')[1].delivery_address, null)
+})
+
+test('a delivery keeps the address field and offers no pickup place', async () => {
+  const tree = (await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte' })).render()
+  assert.ok(addressLabel(tree))
+  assert.ok(!pickupField(tree))
+})
+
+test('editing a pickup recognizes the point written on the order', async () => {
+  const order = { ...sellerTestOrder, delivery_method: 'pickup', delivery_address: 'retira en el puente el eden' }
+  const h = await page(magicOrdersPage, orderForm(), { businessSlug: 'magicarte', orders: [order] })
+  find(h.render(), node => node.props.title === 'Editar pedido').props.onClick()
+  assert.equal(pickupField(h.render())?.props.value, 'Puente El Edén')
+})
