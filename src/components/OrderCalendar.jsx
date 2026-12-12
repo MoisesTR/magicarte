@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { longDateLabel } from '../utils/finance'
-import { CALENDAR_TONES, MAX_DAY_CHIPS, monthGrid, monthLabel, ordersByDay, shiftMonth } from '../utils/orderCalendar'
+import { CALENDAR_TONES, MAX_DAY_CHIPS, deliveryDay, monthGrid, monthLabel, ordersByDay, shiftMonth } from '../utils/orderCalendar'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const NAV_BUTTON = 'flex h-10 w-10 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
@@ -11,11 +12,29 @@ function Arrow({ path }) {
 
 const clientName = order => order.clients?.name || order.customer_name || order.recipient_name || ''
 
-/** A month of deliveries: each order sits on its exact delivery date, colored by where it stands. */
-export default function OrderCalendar({ orders, today, month, onMonthChange, onOpen }) {
+const NO_DRAG = { id: null, day: null }
+
+/**
+ * A month of deliveries: each order sits on its exact delivery date, colored by where it stands.
+ * Dragging an order onto another day (long press on touch screens) moves its delivery date.
+ */
+export default function OrderCalendar({ orders, today, month, onMonthChange, onOpen, onMoveOrder }) {
   const [expandedDay, setExpandedDay] = useState(null)
+  const [drag, setDrag] = useState(NO_DRAG)
   const byDay = ordersByDay(orders, today)
   const weeks = monthGrid(month)
+  const entries = new Map([...byDay.values()].flat().map(entry => [String(entry.order.id), entry]))
+
+  const moveTo = (id, day) => {
+    const entry = entries.get(String(id))
+    if (!entry || entry.tone === 'completed' || deliveryDay(entry.order) === day) return
+    onMoveOrder(entry.order, day)
+  }
+  // The shared touch-drag hook finds the day under the finger through data-board-status.
+  const touch = useBoardTouchDrag(moveTo)
+  const draggingId = drag.id ?? touch.draggingId
+  const targetDay = drag.day ?? touch.hoverStatus
+  const ghost = touch.ghost && entries.get(String(touch.draggingId))
   const hasDeliveries = weeks.flat().some(day => day.slice(0, 7) === month && byDay.has(day))
 
   return (
@@ -41,6 +60,8 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
         </ul>
       </div>
 
+      <p className='px-1 text-xs text-gray-500'>Arrastre un pedido a otro día para cambiar su fecha de entrega. En el celular, manténgalo presionado y luego arrástrelo.</p>
+
       {!hasDeliveries && (
         <p className='rounded-xl bg-white p-3 text-center text-sm text-gray-500 shadow-soft'>No hay entregas en {monthLabel(month).toLowerCase()}.</p>
       )}
@@ -55,16 +76,27 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
           {weeks.map(week => (
             <div key={week[0]} className='grid grid-cols-7 border-b border-gray-100 last:border-b-0'>
               {week.map(day => {
-                const entries = byDay.get(day) || []
+                const dayEntries = byDay.get(day) || []
                 const expanded = expandedDay === day
-                const shown = expanded ? entries : entries.slice(0, MAX_DAY_CHIPS)
+                const shown = expanded ? dayEntries : dayEntries.slice(0, MAX_DAY_CHIPS)
+                const isTarget = Boolean(draggingId) && targetDay === day
                 const isToday = day === today
                 const otherMonth = day.slice(0, 7) !== month
                 return (
                   <div
                     key={day}
                     aria-current={isToday ? 'date' : undefined}
-                    className={`min-h-[7.5rem] min-w-0 border-l border-gray-100 p-1.5 first:border-l-0 ${isToday ? 'bg-orange-50 ring-2 ring-inset ring-orange-400' : otherMonth ? 'bg-gray-50' : 'bg-white'}`}
+                    data-board-status={day}
+                    onDragOver={event => {
+                      event.preventDefault()
+                      if (drag.day !== day) setDrag({ ...drag, day })
+                    }}
+                    onDrop={event => {
+                      event.preventDefault()
+                      setDrag(NO_DRAG)
+                      moveTo(event.dataTransfer.getData('text/plain'), day)
+                    }}
+                    className={`min-h-[7.5rem] min-w-0 border-l border-gray-100 p-1.5 transition-colors first:border-l-0 ${isTarget ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : isToday ? 'bg-orange-50 ring-2 ring-inset ring-orange-400' : otherMonth ? 'bg-gray-50' : 'bg-white'}`}
                   >
                     <span className={`mb-1 inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1.5 text-xs ${isToday ? 'bg-orange-500 font-bold text-white' : otherMonth ? 'text-gray-400' : 'font-medium text-gray-700'}`}>
                       {Number(day.slice(8))}
@@ -74,14 +106,22 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
                         const look = CALENDAR_TONES[tone]
                         const label = `#${order.order_number} ${clientName(order)}`.trim()
                         const urgent = order.priority === 'urgent'
+                        const movable = tone !== 'completed'
                         return (
                           <button
                             key={order.id}
                             type='button'
                             aria-label={`Abrir pedido #${order.order_number}`}
                             title={`${label} · ${look.label}${urgent ? ' · urgente' : ''} · entrega ${longDateLabel(day)}`}
-                            onClick={() => onOpen(order)}
-                            className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold ${look.chip}`}
+                            draggable={touch.nativeDrag && movable}
+                            onDragStart={event => {
+                              event.dataTransfer.setData('text/plain', String(order.id))
+                              setDrag({ id: order.id, day: null })
+                            }}
+                            onDragEnd={() => setDrag(NO_DRAG)}
+                            {...(movable ? touch.cardTouchProps(order.id) : {})}
+                            onClick={() => { if (!touch.consumeClick()) onOpen(order) }}
+                            className={`flex w-full min-w-0 select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingId === order.id ? 'opacity-40' : ''} ${look.chip}`}
                           >
                             <span className={`h-2 w-2 shrink-0 rounded-full ${look.dot}`} />
                             <span className='truncate'>{label}</span>
@@ -89,10 +129,10 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
                           </button>
                         )
                       })}
-                      {entries.length > MAX_DAY_CHIPS && (expanded ? (
+                      {dayEntries.length > MAX_DAY_CHIPS && (expanded ? (
                         <button type='button' onClick={() => setExpandedDay(null)} className='px-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900'>Ver menos</button>
                       ) : (
-                        <button type='button' onClick={() => setExpandedDay(day)} className='px-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900'>{`+${entries.length - MAX_DAY_CHIPS} más`}</button>
+                        <button type='button' onClick={() => setExpandedDay(day)} className='px-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900'>{`+${dayEntries.length - MAX_DAY_CHIPS} más`}</button>
                       ))}
                     </div>
                   </div>
@@ -102,6 +142,16 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
           ))}
         </div>
       </div>
+
+      {ghost && (
+        <div
+          aria-hidden='true'
+          className={`pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md px-2 py-1 text-xs font-semibold shadow-lg ${CALENDAR_TONES[ghost.tone].chip}`}
+          style={{ left: touch.ghost.x, top: touch.ghost.y - 12 }}
+        >
+          {`#${ghost.order.order_number} ${clientName(ghost.order)}`.trim()}
+        </div>
+      )}
     </div>
   )
 }

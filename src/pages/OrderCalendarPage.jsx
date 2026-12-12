@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import AdminLogin from '../components/AdminLogin'
 import OrderCalendar from '../components/OrderCalendar'
+import OrderCalendarModal from '../components/OrderCalendarModal'
 import { supabase } from '../config/supabaseClient'
 import { useBusiness } from '../context/BusinessContext'
-import { fetchOrdersForBusiness } from '../data/orders'
-import { nicaraguaToday } from '../utils/finance'
+import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
+import { longDateLabel, nicaraguaToday } from '../utils/finance'
 
 /** Every order on its exact delivery date, a month at a time. */
 export default function OrderCalendarPage() {
@@ -17,7 +18,9 @@ export default function OrderCalendarPage() {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [month, setMonth] = useState(() => nicaraguaToday().slice(0, 7))
+  const [viewingId, setViewingId] = useState(null)
   const today = nicaraguaToday()
+  const viewing = viewingId == null ? null : orders.find(order => order.id === viewingId)
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user: authUser } }) => {
@@ -38,6 +41,18 @@ export default function OrderCalendarPage() {
     })
     return () => { active = false }
   }, [user, currentBusinessId])
+
+  const moveOrder = async (order, day) => {
+    const before = orders
+    setOrders(orders.map(row => (row.id === order.id ? { ...row, estimated_delivery_date: day } : row)))
+    const { error } = await updateOrder(order.id, { estimated_delivery_date: day })
+    if (error) {
+      setOrders(before)
+      toast.error(`No se pudo cambiar la fecha de #${order.order_number}: ${error.message}`)
+      return
+    }
+    toast.success(`#${order.order_number} ahora se entrega el ${longDateLabel(day)}`)
+  }
 
   if (checkingAuth) {
     return (
@@ -64,7 +79,16 @@ export default function OrderCalendarPage() {
             today={today}
             month={month}
             onMonthChange={setMonth}
-            onOpen={order => navigate(`/admin/${currentBusiness.slug}/orders?order=${order.id}`)}
+            onMoveOrder={moveOrder}
+            onOpen={order => setViewingId(order.id)}
+          />
+        )}
+        {viewing && (
+          <OrderCalendarModal
+            order={viewing}
+            today={today}
+            onClose={() => setViewingId(null)}
+            onOpenFull={order => navigate(`/admin/${currentBusiness.slug}/orders?order=${order.id}`)}
           />
         )}
       </div>

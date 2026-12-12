@@ -16,7 +16,8 @@ export const CALENDAR_TONES = {
   completed: { label: 'Entregado', dot: 'bg-gray-400', chip: 'bg-gray-50 text-gray-500 hover:bg-gray-100' },
 }
 
-const dayOf = order => String(order?.estimated_delivery_date || '').slice(0, 10)
+/** An order's delivery date as 'YYYY-MM-DD', or '' without one. */
+export const deliveryDay = order => String(order?.estimated_delivery_date || '').slice(0, 10)
 
 /** Weeks (Monday to Sunday) of 'YYYY-MM' dates covering the whole month. */
 export function monthGrid(month) {
@@ -47,7 +48,7 @@ export function monthLabel(month) {
 export function calendarTone(order, today) {
   if (order.status === 'canceled') return null
   if (order.status === 'completed') return 'completed'
-  if (dayOf(order) < today) return 'late'
+  if (deliveryDay(order) < today) return 'late'
   return ['confirmed', 'in_progress', 'ready'].includes(order.status) ? order.status : 'pending'
 }
 
@@ -57,7 +58,7 @@ export function ordersByDay(orders = [], today) {
   const sorted = [...orders].sort((a, b) =>
     (b.priority === 'urgent') - (a.priority === 'urgent') || (a.order_number || 0) - (b.order_number || 0))
   for (const order of sorted) {
-    const day = dayOf(order)
+    const day = deliveryDay(order)
     const tone = day && calendarTone(order, today)
     if (!tone) continue
     if (!days.has(day)) days.set(day, [])

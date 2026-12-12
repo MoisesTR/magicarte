@@ -63,10 +63,15 @@ async function loadCalendar(hooks = null) {
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(name => {
     if (name === 'react' && hooks) return { ...React, ...hooks }
+    if (name.endsWith('/useBoardTouchDrag')) return touchDrag
     return name.includes('/utils/') ? require(`../src/utils/${name.split('/').pop()}.js`) : require(name)
   }, module, module.exports)
   return module.exports.default
 }
+
+const touchDrag = () => ({
+  nativeDrag: true, draggingId: null, hoverStatus: null, ghost: null, cardTouchProps: () => ({}), consumeClick: () => false,
+})
 
 function find(tree, predicate) {
   if (Array.isArray(tree)) { for (const child of tree) { const hit = find(child, predicate); if (hit) return hit } return null }
@@ -75,7 +80,7 @@ function find(tree, predicate) {
   return predicate(tree) ? tree : find(tree.props.children, predicate)
 }
 
-const props = { today, month: '2026-12', onMonthChange() {}, onOpen() {} }
+const props = { today, month: '2026-12', onMonthChange() {}, onOpen() {}, onMoveOrder() {} }
 
 test('the calendar shows the month with each order on its delivery day', async () => {
   const Calendar = await loadCalendar()
@@ -123,7 +128,78 @@ test('a month without deliveries says so', async () => {
   assert.match(html, /No hay entregas en diciembre 2026\./)
 })
 
-async function calendarPage(state) {
+test('dragging an order onto another day moves its delivery date', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const moved = []
+  const orders = [order(1), order(2, { status: 'completed', estimated_delivery_date: '2026-12-02' })]
+  const tree = React.createElement(Calendar, { ...props, orders, onMoveOrder: (o, day) => moved.push([o.id, day]) })
+  const chip = find(tree, node => node.props?.['aria-label'] === 'Abrir pedido #1')
+  assert.equal(chip.props.draggable, true)
+  assert.equal(find(tree, node => node.props?.['aria-label'] === 'Abrir pedido #2').props.draggable, false, 'delivered orders stay put')
+  const data = new Map()
+  chip.props.onDragStart({ dataTransfer: { setData: (type, value) => data.set(type, value) } })
+  assert.equal(data.get('text/plain'), 'o1')
+  const drop = (day, id) => find(tree, node => node.props?.['data-board-status'] === day)
+    .props.onDrop({ preventDefault() {}, dataTransfer: { getData: () => id } })
+  drop('2026-12-18', 'o1')
+  drop(today, 'o1')
+  drop('2026-12-18', 'o2')
+  drop('2026-12-18', 'missing')
+  assert.deepEqual(moved, [['o1', '2026-12-18']], 'same day, delivered and unknown orders are ignored')
+  assert.match(renderToStaticMarkup(tree), /Arrastre un pedido a otro día para cambiar su fecha de entrega\./)
+})
+
+async function loadModal() {
+  const source = await readFile(new URL('../src/components/OrderCalendarModal.jsx', import.meta.url), 'utf8')
+  const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
+  const module = { exports: {} }
+  new Function('require', 'module', 'exports', code)(name => {
+    if (name === 'react') return { ...React, useEffect() {} }
+    return name.includes('/utils/') ? require(`../src/utils/${name.split('/').pop()}.js`) : require(name)
+  }, module, module.exports)
+  return module.exports.default
+}
+
+const fullOrder = order(160, {
+  clients: { name: 'Cliente uno' }, customer_phone: '88880000', priority: 'urgent', status: 'in_progress',
+  delivery_method: 'delivery', delivery_address: 'Dirección de prueba', total_amount: 400, delivery_fee: 50,
+  order_items: [{ id: 'i1', product_name: 'Producto de prueba', quantity: 2 }, { id: 'i2', product_name: 'Otro producto', quantity: 1 }],
+  order_payments: [{ amount: 200 }], notes: 'Nota de prueba',
+})
+
+test('the order modal sums up the order in one compact card', async () => {
+  const Modal = await loadModal()
+  const html = renderToStaticMarkup(React.createElement(Modal, { order: fullOrder, today, onClose() {}, onOpenFull() {} }))
+  assert.match(html, /role="dialog"/)
+  assert.match(html, /#160 · Cliente uno/)
+  assert.match(html, /En proceso/)
+  assert.match(html, /Urgente/)
+  assert.match(html, /Entrega: sábado 12 de diciembre de 2026/)
+  assert.match(html, /href="tel:88880000"/)
+  assert.match(html, /A domicilio · Dirección de prueba/)
+  assert.match(html, /2 × Producto de prueba/)
+  assert.match(html, /1 × Otro producto/)
+  assert.match(html, /Total C\$ 450/)
+  assert.match(html, /Pagado C\$ 200/)
+  assert.match(html, /Saldo C\$ 250/)
+  assert.match(html, /Nota de prueba/)
+  const pickup = renderToStaticMarkup(React.createElement(Modal, {
+    order: order(5, { delivery_method: 'pickup', order_payments: [{ amount: 100 }], total_amount: 100 }), today, onClose() {}, onOpenFull() {},
+  }))
+  assert.match(pickup, /Retira en tienda/)
+  assert.match(pickup, /Pagado completo/)
+})
+
+test('the order modal opens the full order or closes', async () => {
+  const Modal = await loadModal()
+  const calls = []
+  const tree = React.createElement(Modal, { order: fullOrder, today, onClose: () => calls.push('close'), onOpenFull: o => calls.push(o.id) })
+  find(tree, node => node.type === 'button' && node.props.children === 'Ver pedido completo').props.onClick()
+  find(tree, node => node.props?.['aria-label'] === 'Cerrar').props.onClick()
+  assert.deepEqual(calls, ['o160', 'close'])
+})
+
+async function calendarPage(state, { updateOrder = async () => ({ error: null }), toasts = [] } = {}) {
   const source = await readFile(new URL('../src/pages/OrderCalendarPage.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const names = [...source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
@@ -131,6 +207,7 @@ async function calendarPage(state) {
   const updates = new Map()
   const navigated = []
   const Calendar = () => null
+  const Modal = () => null
   const Login = () => null
   let cursor = 0
   const resolve = name => {
@@ -145,37 +222,79 @@ async function calendarPage(state) {
     if (name === 'react-router-dom') return { useNavigate: () => to => navigated.push(to) }
     if (name.endsWith('/BusinessContext')) return { useBusiness: () => ({ currentBusinessId: 1, currentBusiness: { slug: 'magicarte', name: 'Negocio de prueba' } }) }
     if (name.endsWith('/supabaseClient')) return { supabase: {} }
-    if (name.endsWith('/data/orders')) return { fetchOrdersForBusiness: async () => ({ data: [], error: null }) }
+    if (name.endsWith('/data/orders')) return { fetchOrdersForBusiness: async () => ({ data: [], error: null }), updateOrder }
     if (name.endsWith('/OrderCalendar')) return Calendar
+    if (name.endsWith('/OrderCalendarModal')) return Modal
     if (name.endsWith('/AdminLogin')) return Login
-    if (name === 'react-hot-toast') return { error() {} }
+    if (name === 'react-hot-toast') return { error: text => toasts.push(['error', text]), success: text => toasts.push(['success', text]) }
     if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
     return require(name)
   }
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(resolve, module, module.exports)
-  return { tree: module.exports.default(), updates, navigated, Calendar, Login }
+  return { tree: module.exports.default(), updates, navigated, Calendar, Login, Modal }
 }
+
+function calendarIn(tree, Calendar) {
+  return [tree].flat().map(function walk(node) {
+    if (!React.isValidElement(node)) return null
+    if (node.type === Calendar) return node
+    return [node.props.children].flat().map(walk).find(Boolean) || null
+  }).find(Boolean)
+}
+
+test('moving an order saves its new delivery date right away', async () => {
+  const moved = order(1)
+  const other = order(2)
+  const calls = []
+  const toasts = []
+  const { tree, updates, Calendar } = await calendarPage({ orders: [moved, other] }, {
+    updateOrder: async (id, fields) => { calls.push([id, fields]); return { error: null } }, toasts,
+  })
+  await calendarIn(tree, Calendar).props.onMoveOrder(moved, '2026-12-18')
+  assert.deepEqual(calls, [['o1', { estimated_delivery_date: '2026-12-18' }]])
+  assert.deepEqual(updates.get('orders'), [{ ...moved, estimated_delivery_date: '2026-12-18' }, other])
+  assert.deepEqual(toasts, [['success', '#1 ahora se entrega el viernes 18 de diciembre de 2026']])
+})
+
+test('a failed move puts the order back on its day and says why', async () => {
+  const moved = order(1)
+  const toasts = []
+  const { tree, updates, Calendar } = await calendarPage({ orders: [moved] }, {
+    updateOrder: async () => ({ error: new Error('sin conexión') }), toasts,
+  })
+  await calendarIn(tree, Calendar).props.onMoveOrder(moved, '2026-12-18')
+  assert.deepEqual(updates.get('orders'), [moved])
+  assert.deepEqual(toasts, [['error', 'No se pudo cambiar la fecha de #1: sin conexión']])
+})
 
 test('the calendar page asks to sign in first', async () => {
   const { tree, Login } = await calendarPage({ user: null })
   assert.equal(tree.type, Login)
 })
 
-test('the calendar page starts on this month and opens orders in Pedidos', async () => {
+test('the calendar page starts on this month and shows an order in a modal', async () => {
   const o = order(1)
-  const { tree, updates, navigated, Calendar } = await calendarPage({ orders: [o] })
-  const calendar = [tree].flat().map(function walk(node) {
-    if (!React.isValidElement(node)) return null
-    if (node.type === Calendar) return node
-    return [node.props.children].flat().map(walk).find(Boolean) || null
-  }).find(Boolean)
+  const { tree, updates, Calendar, Modal } = await calendarPage({ orders: [o] })
+  const calendar = calendarIn(tree, Calendar)
   assert.deepEqual(calendar.props.orders, [o])
   assert.equal(calendar.props.month, calendar.props.today.slice(0, 7))
   calendar.props.onMonthChange('2027-01')
   assert.equal(updates.get('month'), '2027-01')
+  assert.equal(calendarIn(tree, Modal), undefined, 'no modal until an order is chosen')
   calendar.props.onOpen(o)
+  assert.equal(updates.get('viewingId'), 'o1')
+})
+
+test('the order modal follows the latest order and opens it in Pedidos', async () => {
+  const o = order(1, { estimated_delivery_date: '2026-12-18' })
+  const { tree, updates, navigated, Modal } = await calendarPage({ orders: [o], viewingId: 'o1' })
+  const modal = calendarIn(tree, Modal)
+  assert.equal(modal.props.order, o)
+  modal.props.onOpenFull(o)
   assert.deepEqual(navigated, ['/admin/magicarte/orders?order=o1'])
+  modal.props.onClose()
+  assert.equal(updates.get('viewingId'), null)
 })
 
 test('the calendar has its own page and menu tab after Ruta', async () => {
