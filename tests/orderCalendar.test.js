@@ -6,7 +6,7 @@ import { transform } from 'esbuild'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  monthGrid, shiftMonth, monthLabel, calendarTone, ordersByDay, CALENDAR_TONES, MAX_DAY_CHIPS, parseHiddenTones,
+  monthGrid, shiftMonth, monthLabel, calendarTone, ordersByDay, CALENDAR_TONES, MAX_DAY_CHIPS, parseHiddenTones, daySummary,
 } from '../src/utils/orderCalendar.js'
 
 const require = createRequire(import.meta.url)
@@ -69,6 +69,22 @@ test('states the owner hides are left out of the calendar', () => {
   assert.deepEqual(parseHiddenTones(null), [])
 })
 
+const withPieces = (number, quantity, doneCount, fields = {}) => order(number, {
+  order_items: [{ id: `i${number}`, product_name: 'Producto de prueba', quantity }],
+  order_production_pieces: doneCount == null ? [] : Array.from({ length: quantity }, (_, index) => ({ id: `p${number}-${index}`, done: index < doneCount })),
+  ...fields,
+})
+
+test('a day sums up the pieces still to make across its open orders', () => {
+  const entries = ordersByDay([
+    withPieces(1, 3, 1), withPieces(2, 4, null, { status: 'in_progress' }), withPieces(3, 2, 0, { status: 'ready' }),
+    withPieces(4, 5, 0, { status: 'completed' }),
+  ], today).get(today)
+  assert.deepEqual(daySummary(entries), { orders: 3, pieces: 9, done: 3, left: 6 }, 'ready orders count as made; delivered ones drop out')
+  assert.equal(daySummary(ordersByDay([withPieces(5, 1, 0, { status: 'completed' })], today).get(today)), null)
+  assert.equal(daySummary([]), null)
+})
+
 async function loadCalendar(hooks = null) {
   const source = await readFile(new URL('../src/components/OrderCalendar.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
@@ -121,6 +137,17 @@ test('each order shows whether it is delivered or picked up', async () => {
   assert.match(html, /aria-label="Abrir pedido #1" title="[^"]*· Delivery · Dirección de prueba"[^>]*>.*?<span aria-hidden="true"[^>]*>🛵<\/span>/)
   assert.match(html, /aria-label="Abrir pedido #2" title="[^"]*· Retira · Puente El Edén"[^>]*>.*?<span aria-hidden="true"[^>]*>📍<\/span>/)
   assert.match(html, /aria-label="Abrir pedido #3" title="[^"]*· CargoTrans · CargoTrans Oriente"[^>]*>.*?<span aria-hidden="true"[^>]*>📦<\/span>/)
+})
+
+test('hovering a day shows how many pieces are still missing', async () => {
+  const Calendar = await loadCalendar()
+  const html = renderToStaticMarkup(React.createElement(Calendar, {
+    ...props,
+    orders: [withPieces(1, 3, 1), withPieces(2, 4, null), withPieces(3, 2, 2, { estimated_delivery_date: '2026-12-18', status: 'ready' })],
+  }))
+  assert.match(html, /role="tooltip"[^>]*>.*?Faltan 6 piezas.*?1 de 7 hechas · 2 pedidos/)
+  assert.match(html, /Piezas listas ✓.*?2 de 2 hechas · 1 pedido</)
+  assert.equal((html.match(/role="tooltip"/g) || []).length, 2, 'only days with open orders get a summary')
 })
 
 test('a busy day shows a few orders and how many more it has', async () => {

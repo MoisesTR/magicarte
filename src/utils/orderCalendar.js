@@ -1,5 +1,6 @@
 // The delivery calendar: every order on the day it is due, colored by where it stands.
 import { addDays } from './finance.js'
+import { productionProgress } from './productionChecklist.js'
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
@@ -75,4 +76,18 @@ export function ordersByDay(orders = [], today, hiddenTones = []) {
     days.get(day).push({ order, tone })
   }
   return days
+}
+
+/** Pieces of a day's open orders: made so far and still to make; ready orders count as made. Null without open orders. */
+export function daySummary(entries = []) {
+  const open = entries.filter(entry => entry.tone !== 'completed')
+  if (!open.length) return null
+  let pieces = 0
+  let done = 0
+  for (const { order } of open) {
+    const progress = productionProgress(order)
+    pieces += progress.total
+    done += order.status === 'ready' ? progress.total : progress.done
+  }
+  return { orders: open.length, pieces, done, left: pieces - done }
 }

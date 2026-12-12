@@ -2,7 +2,7 @@ import { useState } from 'react'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { deliveryTag } from '../utils/deliveryTag'
 import { longDateLabel } from '../utils/finance'
-import { CALENDAR_TONES, MAX_DAY_CHIPS, deliveryDay, monthGrid, monthLabel, ordersByDay, shiftMonth } from '../utils/orderCalendar'
+import { CALENDAR_TONES, MAX_DAY_CHIPS, daySummary, deliveryDay, monthGrid, monthLabel, ordersByDay, shiftMonth } from '../utils/orderCalendar'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const NAV_BUTTON = 'flex h-10 w-10 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
@@ -87,13 +87,14 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
               <div key={weekday} className='px-2 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500'>{weekday}</div>
             ))}
           </div>
-          {weeks.map(week => (
+          {weeks.map((week, weekIndex) => (
             <div key={week[0]} className='grid grid-cols-7 border-b border-gray-100 last:border-b-0'>
               {week.map(day => {
                 const dayEntries = byDay.get(day) || []
                 const expanded = expandedDay === day
                 const shown = expanded ? dayEntries : dayEntries.slice(0, MAX_DAY_CHIPS)
                 const isTarget = Boolean(draggingId) && targetDay === day
+                const summary = daySummary(dayEntries)
                 const isToday = day === today
                 const otherMonth = day.slice(0, 7) !== month
                 return (
@@ -110,11 +111,17 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
                       setDrag(NO_DRAG)
                       moveTo(event.dataTransfer.getData('text/plain'), day)
                     }}
-                    className={`min-h-[7.5rem] min-w-0 border-l border-gray-100 p-1.5 transition-colors first:border-l-0 ${isTarget ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : isToday ? 'bg-orange-50 ring-2 ring-inset ring-orange-400' : otherMonth ? 'bg-gray-50' : 'bg-white'}`}
+                    className={`group relative min-h-[7.5rem] min-w-0 border-l border-gray-100 p-1.5 transition-colors first:border-l-0 ${isTarget ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : isToday ? 'bg-orange-50 ring-2 ring-inset ring-orange-400' : otherMonth ? 'bg-gray-50' : 'bg-white'}`}
                   >
                     <span className={`mb-1 inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1.5 text-xs ${isToday ? 'bg-orange-500 font-bold text-white' : otherMonth ? 'text-gray-400' : 'font-medium text-gray-700'}`}>
                       {Number(day.slice(8))}
                     </span>
+                    {summary && !draggingId && (
+                      <div role='tooltip' className={`pointer-events-none absolute inset-x-1 z-20 hidden ${weekIndex === weeks.length - 1 ? 'bottom-full mb-1' : 'top-full mt-1'} rounded-lg bg-gray-900 px-2.5 py-2 text-xs text-white shadow-lg group-hover:block group-focus-within:block`}>
+                        <p className='font-semibold'>{summary.left > 0 ? `Faltan ${summary.left} ${summary.left === 1 ? 'pieza' : 'piezas'}` : 'Piezas listas ✓'}</p>
+                        <p className='text-gray-300'>{`${summary.done} de ${summary.pieces} hechas · ${summary.orders} ${summary.orders === 1 ? 'pedido' : 'pedidos'}`}</p>
+                      </div>
+                    )}
                     <div className='space-y-1'>
                       {shown.map(({ order, tone }) => {
                         const look = CALENDAR_TONES[tone]
