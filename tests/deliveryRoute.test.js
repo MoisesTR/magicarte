@@ -193,20 +193,30 @@ test('a stop with a saved location shows it and is not flagged as missing an add
   assert.match(html, /Abrir ruta en Google Maps/)
 })
 
-test('a removed stop leaves the route and the counts, and can be shown again', async () => {
+test('a removed stop leaves the route and the counts, and is listed to add it back', async () => {
   const Route = await loadRoute()
-  const orders = [order(1), order(2, { total_amount: 300 })]
-  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders, hidden: { [today]: ['o1'] } }))
+  const orders = [order(1), order(2, { total_amount: 300 }), order(3)]
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders, hidden: { [today]: ['o1', 'o3'] } }))
   assert.match(html, /Hoy \(1\)/)
   assert.match(html, /1 entrega · Cobrar C\$\s?300/)
-  assert.doesNotMatch(html, /#1</)
-  assert.match(html, /1 quitado de la ruta/)
+  assert.match(html, /Quitados de esta ruta/)
+  assert.ok(html.indexOf('Quitados de esta ruta') < html.indexOf('#2'), 'shown above the stops')
   const calls = []
   const Direct = await loadRoute({ useState: initial => [initial, () => {}] })
-  const tree = Direct({ ...props, orders, hidden: { [today]: ['o1'] }, onHiddenChange: (...args) => calls.push(args) })
+  const tree = Direct({ ...props, orders, hidden: { [today]: ['o1', 'o3'] }, onHiddenChange: (...args) => calls.push(args) })
   find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Quitar #2 de la ruta').props.onClick()
-  find(tree, node => node.type === 'button' && node.props.children === 'Volver a mostrar').props.onClick()
-  assert.deepEqual(calls, [[today, ['o1', 'o2']], [today, []]])
+  find(tree, node => node.type === 'button' && node.props['aria-label'] === 'Volver a agregar #1').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Volver a agregar todos').props.onClick()
+  assert.deepEqual(calls, [[today, ['o1', 'o3', 'o2']], [today, ['o3']], [today, []]])
+})
+
+test('a day with every stop removed still lists them to add back', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [order(1)], hidden: { [today]: ['o1'] } }))
+  assert.match(html, /No hay entregas a domicilio para hoy\./)
+  assert.match(html, /Quitados de esta ruta/)
+  assert.match(html, /aria-label="Volver a agregar #1"/)
+  assert.doesNotMatch(html, /Volver a agregar todos/, 'one stop needs no add-all button')
 })
 
 test('the embedded map draws the route from the first stop, or shows the only stop', () => {

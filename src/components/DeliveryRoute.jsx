@@ -55,7 +55,8 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
     return routeRangeStops(orders, range, today).filter(stop => !removedIds.includes(stop.id))
   }
   const stops = sortStops(visibleStops(dayKey), routeOrder[day])
-  const removed = routeRangeStops(orders, dayKey, today).length - stops.length
+  const removedIds = hidden[day] || []
+  const removedStops = routeRangeStops(orders, dayKey, today).filter(stop => removedIds.includes(stop.id))
   const collect = stops.reduce((sum, stop) => sum + stop.collect, 0)
   const mapsUrl = routeMapsUrl(stops)
   const embedUrl = routeEmbedUrl(stops, mapsKey)
@@ -63,11 +64,22 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
   const missing = stops.length - withAddress
   const move = (id, delta) => onRouteOrderChange(day, moveStop(stops.map(stop => stop.id), id, delta))
   const remove = id => onHiddenChange(day, [...(hidden[day] || []), id])
-  const removedNote = removed > 0 && (
-    <p className='flex flex-wrap items-center gap-2 text-xs text-gray-500'>
-      {removed === 1 ? '1 quitado de la ruta' : `${removed} quitados de la ruta`}
-      <button type='button' onClick={() => onHiddenChange(day, [])} className='font-semibold text-sky-700 underline'>Volver a mostrar</button>
-    </p>
+  const addBack = id => onHiddenChange(day, removedIds.filter(other => other !== id))
+  const removedBox = removedStops.length > 0 && (
+    <section aria-label='Quitados de esta ruta' className='rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3'>
+      <p className='text-sm font-semibold text-amber-900'>Quitados de esta ruta</p>
+      <ul className='mt-1.5 space-y-1.5'>
+        {removedStops.map(({ id, order, name }) => (
+          <li key={id} className='flex flex-wrap items-center justify-between gap-2 text-sm text-gray-800'>
+            <span><span className='font-semibold'>#{order.order_number}</span> {name}</span>
+            <button type='button' aria-label={`Volver a agregar #${order.order_number}`} onClick={() => addBack(id)} className='min-h-8 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100'>↩ Volver a agregar</button>
+          </li>
+        ))}
+      </ul>
+      {removedStops.length > 1 && (
+        <button type='button' onClick={() => onHiddenChange(day, [])} className='mt-2 text-xs font-semibold text-amber-900 underline'>Volver a agregar todos</button>
+      )}
+    </section>
   )
 
   return (
@@ -85,6 +97,8 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
           </button>
         ))}
       </div>
+
+      {removedBox}
 
       {stops.length ? (
         <section className='overflow-hidden rounded-2xl bg-white shadow-soft'>
@@ -104,7 +118,6 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
               <p className='text-xs font-medium text-red-600'>{`${missing} sin dirección: no ${missing === 1 ? 'entra' : 'entran'} en la ruta del mapa.`}</p>
             )}
             <p className='text-xs text-gray-500'>La ruta sale de su ubicación actual. Ordene las paradas con ↑ ↓ o quítelas con ✕; se guarda en este dispositivo.</p>
-            {removedNote}
           </div>
           {embedUrl ? (
             <iframe
@@ -125,9 +138,8 @@ export default function DeliveryRoute({ orders, today, routeOrder, onRouteOrderC
           </ol>
         </section>
       ) : (
-        <div className='space-y-2 rounded-2xl bg-white px-4 py-6 text-center shadow-soft'>
+        <div className='rounded-2xl bg-white px-4 py-6 text-center shadow-soft'>
           <p className='text-sm text-gray-500'>{`No hay entregas a domicilio para ${EMPTY_LABEL[dayKey]}.`}</p>
-          {removedNote}
         </div>
       )}
     </div>
