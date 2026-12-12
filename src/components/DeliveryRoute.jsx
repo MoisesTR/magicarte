@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { moneyNIO } from '../utils/finance'
 import {
-  MAX_ROUTE_STOPS, ROUTE_RANGES, moveStop, routeEmbedUrl, routeMapsUrl, routeRangeKey, routeRangeStops, sortStops, stopMapUrl, stopPlace,
+  MAX_ROUTE_STOPS, ROUTE_RANGES, moveStop, routeEmbedUrl, routeMapsUrl, routeRangeKey, routeRangeStops, sortStops, stopMapUrl, stopPlace, wazeUrl,
 } from '../utils/deliveryRoute'
 import DeliveryCountdown from './DeliveryCountdown'
 
@@ -12,6 +12,7 @@ const deliveriesLabel = count => (count === 1 ? '1 entrega' : `${count} entregas
 function Stop({ stop, index, total, today, onMove, onRemove, onOpen, onEditLocation }) {
   const { order } = stop
   const mapUrl = stopMapUrl(stop)
+  const waze = wazeUrl(stop)
   return (
     <li className='relative flex gap-3 px-4 py-3'>
       <span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-[#51c879] to-[#50bfe6] text-sm font-bold text-white'>{index + 1}</span>
@@ -34,6 +35,9 @@ function Stop({ stop, index, total, today, onMove, onRemove, onOpen, onEditLocat
           <button type='button' aria-label={`Editar dirección de #${order.order_number}`} onClick={() => onEditLocation(order)} className='min-h-8 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50'>✏️ Dirección</button>
           {mapUrl && (
             <a href={mapUrl} target='_blank' rel='noopener noreferrer' className='min-h-8 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-50'>📍 Ver en mapa</a>
+          )}
+          {waze && (
+            <a href={waze} target='_blank' rel='noopener noreferrer' className='min-h-8 rounded-lg border border-cyan-200 bg-white px-3 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-50'>🚗 Waze</a>
           )}
         </div>
       </div>

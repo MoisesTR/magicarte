@@ -111,10 +111,26 @@ function splitAddress(address) {
   return { link: match[0].replace(/[)\].,;]+$/, ''), written }
 }
 
-/** Where a stop is for the route: its pin's coordinates, a map link's coordinates in the address, else the written address; null when none. */
+/** A stop's exact coordinates: from its pin, else from a map link in the address; null when neither has them. */
+function stopCoordinates(stop) {
+  const { link } = splitAddress(stop.address)
+  return locationCoordinates(stop.location) || (link && locationCoordinates(link)) || null
+}
+
+/** Where a stop is for the route: its exact coordinates, else the written address; null when none. */
 export function stopPlace(stop) {
-  const { link, written } = splitAddress(stop.address)
-  return locationCoordinates(stop.location) || (link && locationCoordinates(link)) || (written ? mapsQuery(written) : null)
+  const { written } = splitAddress(stop.address)
+  return stopCoordinates(stop) || (written ? mapsQuery(written) : null)
+}
+
+/** Waze navigation to one stop (Waze links take a single destination): its coordinates, else a search for the address. */
+export function wazeUrl(stop) {
+  const coordinates = stopCoordinates(stop)
+  const { written } = splitAddress(stop.address)
+  if (!coordinates && !written) return null
+  const params = coordinates ? { ll: coordinates } : { q: mapsQuery(written) }
+  const query = new URLSearchParams({ ...params, navigate: 'yes' }).toString().replace(/\+/g, '%20')
+  return `https://waze.com/ul?${coordinates ? query.replace('%2C', ',') : query}`
 }
 
 /** The map for one stop: the pasted link as is, a search for its coordinates, a link in the address, or a search for the address. */

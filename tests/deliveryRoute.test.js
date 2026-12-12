@@ -7,7 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   routeStops, sortStops, moveStop, parseRouteOrder, keepRouteDays, mapsSearchUrl, routeMapsUrl, MAX_ROUTE_STOPS,
-  locationCoordinates, stopMapUrl, stopPlace, routeEmbedUrl, routeRangeStops, routeRangeKey, routeRangeKeys,
+  locationCoordinates, stopMapUrl, stopPlace, routeEmbedUrl, wazeUrl, routeRangeStops, routeRangeKey, routeRangeKeys,
 } from '../src/utils/deliveryRoute.js'
 
 const require = createRequire(import.meta.url)
@@ -301,4 +301,23 @@ test('a map link written inside the address is used for the pin, the map and the
   assert.equal(stopPlace(shortInText), 'Casa de prueba, Managua, Nicaragua', 'a short link has no coordinates, so the written part is searched')
   assert.equal(stopPlace(plain), 'Km 12.5, carretera de prueba, Managua, Nicaragua', 'numbers in a plain address are not read as coordinates')
   assert.equal(stopPlace(order(4, { delivery_address: 'https://maps.app.goo.gl/AbCdEf123' }) && routeStops([order(4, { delivery_address: 'https://maps.app.goo.gl/AbCdEf123' })], today, today)[0]), null, 'a bare short link gives no place for the route')
+})
+
+test('the Waze link navigates to the pin when there is one, else searches the written address', () => {
+  const [pinned, inText, written, shortOnly] = routeStops([
+    order(1, { delivery_location: 'https://maps.google.com/?q=12.1,-86.2' }),
+    order(2, { delivery_address: 'Lugar de prueba (https://maps.google.com/?q=12.5,-86.75)' }),
+    order(3, { delivery_location: 'https://maps.app.goo.gl/AbCdEf123' }),
+    order(4, { delivery_address: '', delivery_location: 'https://maps.app.goo.gl/AbCdEf123' }),
+  ], today, today)
+  assert.equal(wazeUrl(pinned), 'https://waze.com/ul?ll=12.1,-86.2&navigate=yes')
+  assert.equal(wazeUrl(inText), 'https://waze.com/ul?ll=12.5,-86.75&navigate=yes')
+  assert.equal(wazeUrl(written), 'https://waze.com/ul?q=Direcci%C3%B3n%20de%20prueba%203%2C%20Managua%2C%20Nicaragua&navigate=yes')
+  assert.equal(wazeUrl(shortOnly), null, 'a short link alone has nothing Waze can use')
+})
+
+test('each stop has a Waze button that opens the app on that stop', async () => {
+  const Route = await loadRoute()
+  const html = renderToStaticMarkup(React.createElement(Route, { ...props, orders: [order(1, { delivery_location: '12.1,-86.2' })] }))
+  assert.match(html, /<a href="https:\/\/waze\.com\/ul\?ll=12\.1,-86\.2&amp;navigate=yes" target="_blank" rel="noopener noreferrer"[^>]*>🚗 Waze<\/a>/)
 })
