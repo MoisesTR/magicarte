@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
+import { deliveryTag } from '../utils/deliveryTag'
 import { longDateLabel } from '../utils/finance'
 import { CALENDAR_TONES, MAX_DAY_CHIPS, deliveryDay, monthGrid, monthLabel, ordersByDay, shiftMonth } from '../utils/orderCalendar'
 
@@ -18,10 +19,10 @@ const NO_DRAG = { id: null, day: null }
  * A month of deliveries: each order sits on its exact delivery date, colored by where it stands.
  * Dragging an order onto another day (long press on touch screens) moves its delivery date.
  */
-export default function OrderCalendar({ orders, today, month, onMonthChange, onOpen, onMoveOrder }) {
+export default function OrderCalendar({ orders, today, month, onMonthChange, onOpen, onMoveOrder, hiddenTones = [], onHiddenTonesChange }) {
   const [expandedDay, setExpandedDay] = useState(null)
   const [drag, setDrag] = useState(NO_DRAG)
-  const byDay = ordersByDay(orders, today)
+  const byDay = ordersByDay(orders, today, hiddenTones)
   const weeks = monthGrid(month)
   const entries = new Map([...byDay.values()].flat().map(entry => [String(entry.order.id), entry]))
 
@@ -50,17 +51,30 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
           </button>
           <button type='button' onClick={() => onMonthChange(today.slice(0, 7))} className='h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50'>Hoy</button>
         </div>
-        <ul aria-label='Qué significa cada color' className='flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600'>
-          {Object.entries(CALENDAR_TONES).map(([key, tone]) => (
-            <li key={key} className='flex items-center gap-1.5'>
-              <span className={`h-2.5 w-2.5 rounded-full ${tone.dot}`} />
-              {tone.label}
-            </li>
-          ))}
-        </ul>
+        <div role='group' aria-label='Filtrar por estado' className='flex flex-wrap items-center gap-1.5'>
+          {Object.entries(CALENDAR_TONES).map(([key, tone]) => {
+            const shown = !hiddenTones.includes(key)
+            return (
+              <button
+                key={key}
+                type='button'
+                aria-label={`Filtrar ${tone.label}`}
+                aria-pressed={shown}
+                onClick={() => onHiddenTonesChange(shown ? [...hiddenTones, key] : hiddenTones.filter(hidden => hidden !== key))}
+                className={`flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${shown ? 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50' : 'border-dashed border-gray-300 bg-gray-50 text-gray-400 line-through hover:bg-gray-100'}`}
+              >
+                <span className={`h-2.5 w-2.5 rounded-full ${shown ? tone.dot : 'bg-gray-300'}`} />
+                {tone.label}
+              </button>
+            )
+          })}
+          {hiddenTones.length > 0 && (
+            <button type='button' onClick={() => onHiddenTonesChange([])} className='min-h-8 px-2 text-xs font-semibold text-blue-700 hover:underline'>Mostrar todos</button>
+          )}
+        </div>
       </div>
 
-      <p className='px-1 text-xs text-gray-500'>Arrastre un pedido a otro día para cambiar su fecha de entrega. En el celular, manténgalo presionado y luego arrástrelo.</p>
+      <p className='px-1 text-xs text-gray-500'>Toque un estado para ocultarlo o mostrarlo. Arrastre un pedido a otro día para cambiar su fecha de entrega; en el celular, manténgalo presionado y luego arrástrelo.</p>
 
       {!hasDeliveries && (
         <p className='rounded-xl bg-white p-3 text-center text-sm text-gray-500 shadow-soft'>No hay entregas en {monthLabel(month).toLowerCase()}.</p>
@@ -107,12 +121,13 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
                         const label = `#${order.order_number} ${clientName(order)}`.trim()
                         const urgent = order.priority === 'urgent'
                         const movable = tone !== 'completed'
+                        const where = deliveryTag(order)
                         return (
                           <button
                             key={order.id}
                             type='button'
                             aria-label={`Abrir pedido #${order.order_number}`}
-                            title={`${label} · ${look.label}${urgent ? ' · urgente' : ''} · entrega ${longDateLabel(day)}`}
+                            title={`${label} · ${look.label}${urgent ? ' · urgente' : ''} · entrega ${longDateLabel(day)} · ${where.text}`}
                             draggable={touch.nativeDrag && movable}
                             onDragStart={event => {
                               event.dataTransfer.setData('text/plain', String(order.id))
@@ -124,6 +139,7 @@ export default function OrderCalendar({ orders, today, month, onMonthChange, onO
                             className={`flex w-full min-w-0 select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingId === order.id ? 'opacity-40' : ''} ${look.chip}`}
                           >
                             <span className={`h-2 w-2 shrink-0 rounded-full ${look.dot}`} />
+                            <span aria-hidden='true' className='shrink-0'>{where.icon}</span>
                             <span className='truncate'>{label}</span>
                             {urgent && <span aria-hidden='true' className='ml-auto shrink-0'>🔥</span>}
                           </button>

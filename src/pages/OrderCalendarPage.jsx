@@ -8,6 +8,17 @@ import { supabase } from '../config/supabaseClient'
 import { useBusiness } from '../context/BusinessContext'
 import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
 import { longDateLabel, nicaraguaToday } from '../utils/finance'
+import { parseHiddenTones } from '../utils/orderCalendar'
+
+const HIDDEN_TONES_KEY = 'calendarHiddenTones'
+
+function readHiddenTones() {
+  try {
+    return parseHiddenTones(localStorage.getItem(HIDDEN_TONES_KEY))
+  } catch {
+    return []
+  }
+}
 
 /** Every order on its exact delivery date, a month at a time. */
 export default function OrderCalendarPage() {
@@ -19,6 +30,7 @@ export default function OrderCalendarPage() {
   const [loading, setLoading] = useState(true)
   const [month, setMonth] = useState(() => nicaraguaToday().slice(0, 7))
   const [viewingId, setViewingId] = useState(null)
+  const [hiddenTones, setHiddenTones] = useState(readHiddenTones)
   const today = nicaraguaToday()
   const viewing = viewingId == null ? null : orders.find(order => order.id === viewingId)
 
@@ -54,6 +66,15 @@ export default function OrderCalendarPage() {
     toast.success(`#${order.order_number} ahora se entrega el ${longDateLabel(day)}`)
   }
 
+  const changeHiddenTones = (next) => {
+    setHiddenTones(next)
+    try {
+      localStorage.setItem(HIDDEN_TONES_KEY, JSON.stringify(next))
+    } catch {
+      // The filter still applies for this visit when storage is unavailable.
+    }
+  }
+
   if (checkingAuth) {
     return (
       <div className='min-h-screen bg-gray-50 flex items-center justify-center'>
@@ -80,6 +101,8 @@ export default function OrderCalendarPage() {
             month={month}
             onMonthChange={setMonth}
             onMoveOrder={moveOrder}
+            hiddenTones={hiddenTones}
+            onHiddenTonesChange={changeHiddenTones}
             onOpen={order => setViewingId(order.id)}
           />
         )}

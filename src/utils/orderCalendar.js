@@ -52,15 +52,25 @@ export function calendarTone(order, today) {
   return ['confirmed', 'in_progress', 'ready'].includes(order.status) ? order.status : 'pending'
 }
 
-/** Orders by delivery day, urgent first then by number; canceled and undated orders left out. */
-export function ordersByDay(orders = [], today) {
+/** Saved hidden states; anything unreadable or unknown is dropped. */
+export function parseHiddenTones(text) {
+  try {
+    const saved = JSON.parse(text)
+    return Array.isArray(saved) ? saved.filter(tone => typeof tone === 'string' && tone in CALENDAR_TONES) : []
+  } catch {
+    return []
+  }
+}
+
+/** Orders by delivery day, urgent first then by number; canceled, undated and hidden-state orders left out. */
+export function ordersByDay(orders = [], today, hiddenTones = []) {
   const days = new Map()
   const sorted = [...orders].sort((a, b) =>
     (b.priority === 'urgent') - (a.priority === 'urgent') || (a.order_number || 0) - (b.order_number || 0))
   for (const order of sorted) {
     const day = deliveryDay(order)
     const tone = day && calendarTone(order, today)
-    if (!tone) continue
+    if (!tone || hiddenTones.includes(tone)) continue
     if (!days.has(day)) days.set(day, [])
     days.get(day).push({ order, tone })
   }

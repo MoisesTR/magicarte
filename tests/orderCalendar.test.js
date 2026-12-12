@@ -6,7 +6,7 @@ import { transform } from 'esbuild'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  monthGrid, shiftMonth, monthLabel, calendarTone, ordersByDay, CALENDAR_TONES, MAX_DAY_CHIPS,
+  monthGrid, shiftMonth, monthLabel, calendarTone, ordersByDay, CALENDAR_TONES, MAX_DAY_CHIPS, parseHiddenTones,
 } from '../src/utils/orderCalendar.js'
 
 const require = createRequire(import.meta.url)
@@ -57,6 +57,18 @@ test('orders are grouped by their delivery date, urgent first, leaving out cance
   assert.equal(days.size, 2)
 })
 
+test('states the owner hides are left out of the calendar', () => {
+  const days = ordersByDay([
+    order(1), order(2, { status: 'in_progress' }), order(3, { status: 'completed' }),
+    order(4, { status: 'in_progress', estimated_delivery_date: '2026-12-01' }),
+  ], today, ['confirmed', 'completed'])
+  assert.deepEqual(days.get(today).map(entry => entry.order.order_number), [2])
+  assert.deepEqual(days.get('2026-12-01').map(entry => entry.tone), ['late'], 'overdue orders follow the Atrasado filter')
+  assert.deepEqual(parseHiddenTones('["completed","nope",3]'), ['completed'])
+  assert.deepEqual(parseHiddenTones('no es json'), [])
+  assert.deepEqual(parseHiddenTones(null), [])
+})
+
 async function loadCalendar(hooks = null) {
   const source = await readFile(new URL('../src/components/OrderCalendar.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
@@ -80,7 +92,7 @@ function find(tree, predicate) {
   return predicate(tree) ? tree : find(tree.props.children, predicate)
 }
 
-const props = { today, month: '2026-12', onMonthChange() {}, onOpen() {}, onMoveOrder() {} }
+const props = { today, month: '2026-12', onMonthChange() {}, onOpen() {}, onMoveOrder() {}, hiddenTones: [], onHiddenTonesChange() {} }
 
 test('the calendar shows the month with each order on its delivery day', async () => {
   const Calendar = await loadCalendar()
@@ -91,9 +103,24 @@ test('the calendar shows the month with each order on its delivery day', async (
   assert.match(html, /Diciembre 2026/)
   assert.match(html, /aria-label="Abrir pedido #160"/)
   assert.match(html, /#160 Cliente uno/)
-  assert.match(html, /title="#161 Cliente de prueba 161 · Listo · entrega domingo 20 de diciembre de 2026"/)
+  assert.match(html, /title="#161 Cliente de prueba 161 · Listo · entrega domingo 20 de diciembre de 2026 · Retira · Tienda"/)
   for (const tone of Object.values(CALENDAR_TONES)) assert.ok(html.includes(tone.label), `legend shows ${tone.label}`)
   assert.match(html, /aria-current="date"/, 'today is marked')
+})
+
+test('each order shows whether it is delivered or picked up', async () => {
+  const Calendar = await loadCalendar()
+  const html = renderToStaticMarkup(React.createElement(Calendar, {
+    ...props,
+    orders: [
+      order(1, { delivery_method: 'delivery', delivery_address: 'Dirección de prueba' }),
+      order(2, { delivery_method: 'pickup', delivery_address: 'Puente El Edén' }),
+      order(3, { delivery_method: 'delivery', delivery_address: 'CargoTrans Oriente' }),
+    ],
+  }))
+  assert.match(html, /aria-label="Abrir pedido #1" title="[^"]*· Delivery · Dirección de prueba"[^>]*>.*?<span aria-hidden="true"[^>]*>🛵<\/span>/)
+  assert.match(html, /aria-label="Abrir pedido #2" title="[^"]*· Retira · Puente El Edén"[^>]*>.*?<span aria-hidden="true"[^>]*>📍<\/span>/)
+  assert.match(html, /aria-label="Abrir pedido #3" title="[^"]*· CargoTrans · CargoTrans Oriente"[^>]*>.*?<span aria-hidden="true"[^>]*>📦<\/span>/)
 })
 
 test('a busy day shows a few orders and how many more it has', async () => {
@@ -128,6 +155,25 @@ test('a month without deliveries says so', async () => {
   assert.match(html, /No hay entregas en diciembre 2026\./)
 })
 
+test('each state is a filter button that hides or shows its orders', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const changes = []
+  const orders = [order(1), order(2, { status: 'ready' })]
+  const tree = React.createElement(Calendar, { ...props, orders, hiddenTones: ['ready'], onHiddenTonesChange: next => changes.push(next) })
+  const html = renderToStaticMarkup(tree)
+  assert.match(html, /aria-label="Abrir pedido #1"/)
+  assert.doesNotMatch(html, /aria-label="Abrir pedido #2"/, 'hidden states leave the calendar')
+  const filter = label => find(tree, node => node.type === 'button' && node.props['aria-label'] === `Filtrar ${label}`)
+  assert.equal(filter('Confirmado').props['aria-pressed'], true)
+  assert.equal(filter('Listo').props['aria-pressed'], false)
+  filter('Confirmado').props.onClick()
+  filter('Listo').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Mostrar todos').props.onClick()
+  assert.deepEqual(changes, [['ready', 'confirmed'], [], []])
+  const all = renderToStaticMarkup(React.createElement(Calendar, { ...props, orders }))
+  assert.doesNotMatch(all, /Mostrar todos/, 'nothing to reset while every state shows')
+})
+
 test('dragging an order onto another day moves its delivery date', async () => {
   const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
   const moved = []
@@ -146,7 +192,7 @@ test('dragging an order onto another day moves its delivery date', async () => {
   drop('2026-12-18', 'o2')
   drop('2026-12-18', 'missing')
   assert.deepEqual(moved, [['o1', '2026-12-18']], 'same day, delivered and unknown orders are ignored')
-  assert.match(renderToStaticMarkup(tree), /Arrastre un pedido a otro día para cambiar su fecha de entrega\./)
+  assert.match(renderToStaticMarkup(tree), /Arrastre un pedido a otro día para cambiar su fecha de entrega/)
 })
 
 async function loadModal() {
@@ -176,7 +222,7 @@ test('the order modal sums up the order in one compact card', async () => {
   assert.match(html, /Urgente/)
   assert.match(html, /Entrega: sábado 12 de diciembre de 2026/)
   assert.match(html, /href="tel:88880000"/)
-  assert.match(html, /A domicilio · Dirección de prueba/)
+  assert.match(html, /🛵 Delivery · Dirección de prueba/)
   assert.match(html, /2 × Producto de prueba/)
   assert.match(html, /1 × Otro producto/)
   assert.match(html, /Total C\$ 450/)
@@ -186,7 +232,7 @@ test('the order modal sums up the order in one compact card', async () => {
   const pickup = renderToStaticMarkup(React.createElement(Modal, {
     order: order(5, { delivery_method: 'pickup', order_payments: [{ amount: 100 }], total_amount: 100 }), today, onClose() {}, onOpenFull() {},
   }))
-  assert.match(pickup, /Retira en tienda/)
+  assert.match(pickup, /📍 Retira · Tienda/)
   assert.match(pickup, /Pagado completo/)
 })
 
@@ -199,7 +245,7 @@ test('the order modal opens the full order or closes', async () => {
   assert.deepEqual(calls, ['o160', 'close'])
 })
 
-async function calendarPage(state, { updateOrder = async () => ({ error: null }), toasts = [] } = {}) {
+async function calendarPage(state, { updateOrder = async () => ({ error: null }), toasts = [], storage = { getItem: () => null, setItem() {} } } = {}) {
   const source = await readFile(new URL('../src/pages/OrderCalendarPage.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const names = [...source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
@@ -231,7 +277,7 @@ async function calendarPage(state, { updateOrder = async () => ({ error: null })
     return require(name)
   }
   const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(resolve, module, module.exports)
+  new Function('require', 'module', 'exports', 'localStorage', code)(resolve, module, module.exports, storage)
   return { tree: module.exports.default(), updates, navigated, Calendar, Login, Modal }
 }
 
@@ -266,6 +312,17 @@ test('a failed move puts the order back on its day and says why', async () => {
   await calendarIn(tree, Calendar).props.onMoveOrder(moved, '2026-12-18')
   assert.deepEqual(updates.get('orders'), [moved])
   assert.deepEqual(toasts, [['error', 'No se pudo cambiar la fecha de #1: sin conexión']])
+})
+
+test('the state filter is kept on this device', async () => {
+  const saved = []
+  const storage = { getItem: key => (key === 'calendarHiddenTones' ? '["completed"]' : null), setItem: (key, value) => saved.push([key, value]) }
+  const { tree, updates, Calendar } = await calendarPage({ orders: [] }, { storage })
+  const calendar = calendarIn(tree, Calendar)
+  assert.deepEqual(calendar.props.hiddenTones, ['completed'])
+  calendar.props.onHiddenTonesChange(['completed', 'pending'])
+  assert.deepEqual(updates.get('hiddenTones'), ['completed', 'pending'])
+  assert.deepEqual(saved, [['calendarHiddenTones', '["completed","pending"]']])
 })
 
 test('the calendar page asks to sign in first', async () => {

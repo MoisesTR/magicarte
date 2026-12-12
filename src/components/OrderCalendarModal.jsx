@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { deliveryTag } from '../utils/deliveryTag'
 import { longDateLabel, moneyNIO } from '../utils/finance'
 import { getOrderChargeTotal, getPaymentSummary } from '../utils/orderPayments'
 import { CALENDAR_TONES, calendarTone, deliveryDay } from '../utils/orderCalendar'
@@ -16,9 +17,8 @@ export default function OrderCalendarModal({ order, today, onClose, onOpenFull }
   const total = getOrderChargeTotal(order)
   const { paid, balance } = getPaymentSummary(order.order_payments, total)
   const items = order.order_items || []
-  const delivery = order.delivery_method === 'delivery'
-    ? `A domicilio${order.delivery_address ? ` · ${order.delivery_address}` : ''}`
-    : 'Retira en tienda'
+  const where = deliveryTag(order)
+  const delivery = `${where.icon} ${where.text}`
 
   return (
     <div className='fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4' onClick={onClose}>
