@@ -7,7 +7,7 @@ import OrderCalendarModal from '../components/OrderCalendarModal'
 import { supabase } from '../config/supabaseClient'
 import { useBusiness } from '../context/BusinessContext'
 import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
-import { longDateLabel, nicaraguaToday } from '../utils/finance'
+import { addDays, longDateLabel, nicaraguaToday } from '../utils/finance'
 import { parseHiddenTones } from '../utils/orderCalendar'
 
 const HIDDEN_TONES_KEY = 'calendarHiddenTones'
@@ -31,6 +31,7 @@ export default function OrderCalendarPage() {
   const [month, setMonth] = useState(() => nicaraguaToday().slice(0, 7))
   const [viewingId, setViewingId] = useState(null)
   const [hiddenTones, setHiddenTones] = useState(readHiddenTones)
+  const [week, setWeek] = useState(null)
   const today = nicaraguaToday()
   const viewing = viewingId == null ? null : orders.find(order => order.id === viewingId)
 
@@ -64,6 +65,12 @@ export default function OrderCalendarPage() {
       return
     }
     toast.success(`#${order.order_number} ahora se entrega el ${longDateLabel(day)}`)
+  }
+
+  // A week belongs to the month of its Thursday, so going back to the month shows most of its days.
+  const changeWeek = (start) => {
+    setWeek(start)
+    if (start) setMonth(addDays(start, 3).slice(0, 7))
   }
 
   const changeHiddenTones = (next) => {
@@ -101,6 +108,8 @@ export default function OrderCalendarPage() {
             month={month}
             onMonthChange={setMonth}
             onMoveOrder={moveOrder}
+            week={week}
+            onWeekChange={changeWeek}
             hiddenTones={hiddenTones}
             onHiddenTonesChange={changeHiddenTones}
             onOpen={order => setViewingId(order.id)}

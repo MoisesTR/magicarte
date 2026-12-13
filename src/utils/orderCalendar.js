@@ -39,6 +39,27 @@ export function shiftMonth(month, delta) {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`
 }
 
+/** The Monday that starts the week of a 'YYYY-MM-DD' date. */
+export function weekStartOf(day) {
+  return addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7))
+}
+
+/** The 7 dates of a week, Monday to Sunday. */
+export function weekDays(start) {
+  return Array.from({ length: 7 }, (_, index) => addDays(start, index))
+}
+
+/** "14 – 20 de diciembre de 2026", naming months and years only where the week crosses them. */
+export function weekLabel(start) {
+  const end = addDays(start, 6)
+  const parts = day => ({ day: Number(day.slice(8)), month: MONTHS[Number(day.slice(5, 7)) - 1].toLowerCase(), year: day.slice(0, 4) })
+  const a = parts(start)
+  const b = parts(end)
+  if (a.year !== b.year) return `${a.day} de ${a.month} de ${a.year} – ${b.day} de ${b.month} de ${b.year}`
+  if (a.month !== b.month) return `${a.day} de ${a.month} – ${b.day} de ${b.month} de ${b.year}`
+  return `${a.day} – ${b.day} de ${b.month} de ${b.year}`
+}
+
 /** "Diciembre 2026". */
 export function monthLabel(month) {
   const [year, index] = month.split('-').map(Number)

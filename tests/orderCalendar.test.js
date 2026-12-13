@@ -7,6 +7,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   monthGrid, shiftMonth, monthLabel, calendarTone, ordersByDay, CALENDAR_TONES, MAX_DAY_CHIPS, parseHiddenTones, daySummary,
+  weekStartOf, weekDays, weekLabel,
 } from '../src/utils/orderCalendar.js'
 
 const require = createRequire(import.meta.url)
@@ -26,6 +27,15 @@ test('a month grid starts on Monday and covers every day of the month in whole w
   assert.equal(weeks.at(-1).at(-1), '2027-01-03')
   assert.equal(monthGrid('2027-02').length, 4, 'February 2027 starts on a Monday and fits exactly in 4 weeks')
   assert.equal(monthGrid('2026-03').length, 6, 'March 2026 spills into a sixth week')
+})
+
+test('a week starts on Monday and is labeled with its exact dates', () => {
+  assert.equal(weekStartOf('2026-12-13'), '2026-12-07', 'Sunday belongs to the week that started on Monday')
+  assert.equal(weekStartOf('2026-12-14'), '2026-12-14')
+  assert.deepEqual(weekDays('2026-12-14'), ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+  assert.equal(weekLabel('2026-12-14'), '14 – 20 de diciembre de 2026')
+  assert.equal(weekLabel('2026-11-30'), '30 de noviembre – 6 de diciembre de 2026')
+  assert.equal(weekLabel('2026-12-28'), '28 de diciembre de 2026 – 3 de enero de 2027')
 })
 
 test('months move forward and back across years, with a Spanish label', () => {
@@ -108,7 +118,9 @@ function find(tree, predicate) {
   return predicate(tree) ? tree : find(tree.props.children, predicate)
 }
 
-const props = { today, month: '2026-12', onMonthChange() {}, onOpen() {}, onMoveOrder() {}, hiddenTones: [], onHiddenTonesChange() {} }
+const props = {
+  today, month: '2026-12', onMonthChange() {}, onOpen() {}, onMoveOrder() {}, hiddenTones: [], onHiddenTonesChange() {}, week: null, onWeekChange() {},
+}
 
 test('the calendar shows the month with each order on its delivery day', async () => {
   const Calendar = await loadCalendar()
@@ -174,6 +186,44 @@ test('the calendar opens an order, shows every order of an expanded day and chan
   assert.deepEqual(opened, ['o2'])
   assert.deepEqual(months, ['2026-11', '2027-01', '2026-12'])
   assert.deepEqual(expanded, [null])
+})
+
+test('any week of the month can be opened to focus on it', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const weeks = []
+  const tree = React.createElement(Calendar, { ...props, orders: [order(1)], onWeekChange: start => weeks.push(start) })
+  find(tree, node => node.props?.['aria-label'] === 'Ver semana del 14 de diciembre').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Semana').props.onClick()
+  assert.deepEqual(weeks, ['2026-12-14', '2026-12-07'], 'the Semana button opens the week of today')
+  const other = React.createElement(Calendar, { ...props, month: '2027-01', orders: [], onWeekChange: start => weeks.push(start) })
+  find(other, node => node.type === 'button' && node.props.children === 'Semana').props.onClick()
+  assert.equal(weeks.at(-1), '2026-12-28', 'outside this month it opens the first week shown')
+})
+
+test('the week view shows only that week, every order and the pieces left per day', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const many = Array.from({ length: MAX_DAY_CHIPS + 2 }, (_, index) => withPieces(index + 1, 2, 1))
+  const weeks = []
+  const months = []
+  const tree = React.createElement(Calendar, {
+    ...props, week: '2026-12-07', orders: [...many, order(50, { estimated_delivery_date: '2026-12-20' })],
+    onWeekChange: start => weeks.push(start), onMonthChange: month => months.push(month),
+  })
+  const html = renderToStaticMarkup(tree)
+  assert.match(html, /7 – 13 de diciembre de 2026/)
+  assert.equal((html.match(/data-board-status="/g) || []).length, 7)
+  assert.equal((html.match(/aria-label="Abrir pedido #/g) || []).length, MAX_DAY_CHIPS + 2, 'no "+N más" in a week')
+  assert.doesNotMatch(html, /más</)
+  assert.doesNotMatch(html, /#50 /, 'orders of other weeks stay out')
+  assert.match(html, /Faltan 6 piezas · 6 de 12 hechas · 6 pedidos/)
+  find(tree, node => node.props?.['aria-label'] === 'Semana anterior').props.onClick()
+  find(tree, node => node.props?.['aria-label'] === 'Semana siguiente').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Hoy').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Mes').props.onClick()
+  assert.deepEqual(weeks, ['2026-11-30', '2026-12-14', '2026-12-07', null])
+  assert.deepEqual(months, [])
+  const empty = renderToStaticMarkup(React.createElement(Calendar, { ...props, week: '2026-12-21', orders: [] }))
+  assert.match(empty, /No hay entregas en la semana del 21 – 27 de diciembre de 2026\./)
 })
 
 test('a month without deliveries says so', async () => {
@@ -339,6 +389,17 @@ test('a failed move puts the order back on its day and says why', async () => {
   await calendarIn(tree, Calendar).props.onMoveOrder(moved, '2026-12-18')
   assert.deepEqual(updates.get('orders'), [moved])
   assert.deepEqual(toasts, [['error', 'No se pudo cambiar la fecha de #1: sin conexión']])
+})
+
+test('choosing a week focuses the calendar on it and keeps its month for later', async () => {
+  const { tree, updates, Calendar } = await calendarPage({ orders: [] })
+  const calendar = calendarIn(tree, Calendar)
+  assert.equal(calendar.props.week, null, 'the calendar opens on the month')
+  calendar.props.onWeekChange('2026-11-30')
+  assert.equal(updates.get('week'), '2026-11-30')
+  assert.equal(updates.get('month'), '2026-12', 'a week belongs to the month of its Thursday')
+  calendar.props.onWeekChange(null)
+  assert.equal(updates.get('week'), null)
 })
 
 test('the state filter is kept on this device', async () => {
