@@ -1,4 +1,7 @@
 import { useEffect } from 'react'
+import toast from 'react-hot-toast'
+import OrderReceiptButton from './OrderReceiptButton'
+import { printOrderLabels } from '../utils/orderLabels'
 import { deliveryTag } from '../utils/deliveryTag'
 import { longDateLabel, moneyNIO } from '../utils/finance'
 import { getOrderChargeTotal, getPaymentSummary } from '../utils/orderPayments'
@@ -19,6 +22,10 @@ export default function OrderCalendarModal({ order, today, onClose, onOpenFull }
   const items = order.order_items || []
   const where = deliveryTag(order)
   const delivery = `${where.icon} ${where.text}`
+  const printLabel = size => {
+    if (!printOrderLabels([order], size)) toast.error('El navegador bloqueó la ventana de impresión. Permita las ventanas emergentes e intente de nuevo.')
+  }
+  const PRINT_BUTTON = 'min-h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50'
 
   return (
     <div className='fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4' onClick={onClose}>
@@ -89,6 +96,12 @@ export default function OrderCalendarModal({ order, today, onClose, onOpenFull }
             </div>
           )}
         </dl>
+
+        <div className='flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3'>
+          <OrderReceiptButton order={order} />
+          <button type='button' title='Imprimir etiqueta de entrega de 4×2 pulgadas' onClick={() => printLabel('4x2')} className={PRINT_BUTTON}>Etiqueta 4×2</button>
+          <button type='button' title='Imprimir etiqueta de entrega de 4×6 pulgadas' onClick={() => printLabel('4x6')} className={PRINT_BUTTON}>Etiqueta 4×6</button>
+        </div>
 
         <div className='flex justify-end gap-2 pt-1'>
           <button type='button' onClick={() => onClose()} className='min-h-10 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50'>Cerrar</button>

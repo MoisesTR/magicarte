@@ -84,7 +84,9 @@ test('all business forms and order detail/print paths use shared presentation in
   )
   assert.match(orders, /<OrderItemOptions/)
   assert.match(orders, /orderItemOptions\(item\)/)
-  assert.equal((orders.match(/printItemOptions\(i\)/g) || []).length, 2)
+  const labels = await readFile(new URL('../src/utils/orderLabels.js', import.meta.url), 'utf8')
+  assert.match(labels, /itemOptions\(i\)/)
+  assert.match(labels, /orderItemDetailLines\(item\)/)
   assert.match(orders, /orderItemDetailLines\(item\)/)
 })
 

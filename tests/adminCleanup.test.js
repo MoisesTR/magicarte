@@ -78,7 +78,7 @@ test('Magic Arte no longer retains unreachable engraving and disabled reminder b
 })
 
 test('admin copy uses formal QR wording', async () => {
-  const orders = await readFile('src/pages/Orders.jsx', 'utf8')
+  const orders = await readFile('src/utils/orderLabels.js', 'utf8')
   assert.match(orders, /Visítenos/)
   assert.doesNotMatch(orders, /Visitanos/)
 })

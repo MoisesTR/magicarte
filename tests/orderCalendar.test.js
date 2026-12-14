@@ -272,12 +272,16 @@ test('dragging an order onto another day moves its delivery date', async () => {
   assert.match(renderToStaticMarkup(tree), /Arrastre un pedido a otro día para cambiar su fecha de entrega/)
 })
 
-async function loadModal() {
+const ReceiptButton = () => null
+
+async function loadModal({ printOrderLabels = () => true } = {}) {
   const source = await readFile(new URL('../src/components/OrderCalendarModal.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(name => {
     if (name === 'react') return { ...React, useEffect() {} }
+    if (name.endsWith('/OrderReceiptButton')) return { __esModule: true, default: ReceiptButton }
+    if (name.endsWith('/orderLabels')) return { printOrderLabels }
     return name.includes('/utils/') ? require(`../src/utils/${name.split('/').pop()}.js`) : require(name)
   }, module, module.exports)
   return module.exports.default
@@ -320,6 +324,16 @@ test('the order modal opens the full order or closes', async () => {
   find(tree, node => node.type === 'button' && node.props.children === 'Ver pedido completo').props.onClick()
   find(tree, node => node.props?.['aria-label'] === 'Cerrar').props.onClick()
   assert.deepEqual(calls, ['o160', 'close'])
+})
+
+test('the order modal downloads the receipt and prints the delivery labels', async () => {
+  const printed = []
+  const Modal = await loadModal({ printOrderLabels: (orders, size) => { printed.push([orders.map(o => o.id), size]); return true } })
+  const tree = React.createElement(Modal, { order: fullOrder, today, onClose() {}, onOpenFull() {} })
+  assert.equal(calendarIn(Modal(tree.props), ReceiptButton)?.props.order, fullOrder)
+  find(tree, node => node.type === 'button' && node.props.children === 'Etiqueta 4×2').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Etiqueta 4×6').props.onClick()
+  assert.deepEqual(printed, [[['o160'], '4x2'], [['o160'], '4x6']])
 })
 
 async function calendarPage(state, { updateOrder = async () => ({ error: null }), toasts = [], storage = { getItem: () => null, setItem() {} } } = {}) {
