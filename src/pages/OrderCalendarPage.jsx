@@ -9,6 +9,7 @@ import { useBusiness } from '../context/BusinessContext'
 import { fetchOrdersForBusiness, updateOrder } from '../data/orders'
 import { addDays, longDateLabel, nicaraguaToday } from '../utils/finance'
 import { parseHiddenTones } from '../utils/orderCalendar'
+import { printOrderLabels } from '../utils/orderLabels'
 
 const HIDDEN_TONES_KEY = 'calendarHiddenTones'
 
@@ -32,6 +33,7 @@ export default function OrderCalendarPage() {
   const [viewingId, setViewingId] = useState(null)
   const [hiddenTones, setHiddenTones] = useState(readHiddenTones)
   const [week, setWeek] = useState(null)
+  const [selectedIds, setSelectedIds] = useState(null)
   const today = nicaraguaToday()
   const viewing = viewingId == null ? null : orders.find(order => order.id === viewingId)
 
@@ -68,6 +70,10 @@ export default function OrderCalendarPage() {
   }
 
   // A week belongs to the month of its Thursday, so going back to the month shows most of its days.
+  const printLabels = (chosen, size) => {
+    if (!printOrderLabels(chosen, size)) toast.error('El navegador bloqueó la ventana de impresión. Permita las ventanas emergentes e intente de nuevo.')
+  }
+
   const changeWeek = (start) => {
     setWeek(start)
     if (start) setMonth(addDays(start, 3).slice(0, 7))
@@ -110,6 +116,9 @@ export default function OrderCalendarPage() {
             onMoveOrder={moveOrder}
             week={week}
             onWeekChange={changeWeek}
+            selectedIds={selectedIds}
+            onSelectedIdsChange={setSelectedIds}
+            onPrintLabels={printLabels}
             hiddenTones={hiddenTones}
             onHiddenTonesChange={changeHiddenTones}
             onOpen={order => setViewingId(order.id)}

@@ -34,6 +34,7 @@ const NO_DRAG = { id: null, day: null }
  */
 export default function OrderCalendar({
   orders, today, month, onMonthChange, onOpen, onMoveOrder, hiddenTones = [], onHiddenTonesChange, week = null, onWeekChange,
+  selectedIds = null, onSelectedIdsChange, onPrintLabels,
 }) {
   const [expandedDay, setExpandedDay] = useState(null)
   const [drag, setDrag] = useState(NO_DRAG)
@@ -55,6 +56,16 @@ export default function OrderCalendar({
   const ghost = touch.ghost && entries.get(String(touch.draggingId))
   const hasDeliveries = weeks.flat().some(day => (isWeek || day.slice(0, 7) === month) && byDay.has(day))
   const openWeek = () => onWeekChange(today.slice(0, 7) === month ? weekStartOf(today) : weeks[0][0])
+  // While choosing, tapping an order checks it for printing instead of opening it.
+  const choosing = Array.isArray(selectedIds)
+  const chosen = new Set((selectedIds || []).map(String))
+  const toggleChosen = id => onSelectedIdsChange(chosen.has(String(id)) ? selectedIds.filter(other => String(other) !== String(id)) : [...selectedIds, id])
+  const chooseDay = (ids, all) => onSelectedIdsChange(all
+    ? selectedIds.filter(id => !ids.includes(String(id)))
+    : [...selectedIds, ...ids.filter(id => !chosen.has(id))])
+  const chosenOrders = orders
+    .filter(order => chosen.has(String(order.id)))
+    .sort((a, b) => deliveryDay(a).localeCompare(deliveryDay(b)) || (a.order_number || 0) - (b.order_number || 0))
   const toggleClass = active => `h-10 px-3 text-sm font-semibold ${active ? 'bg-gray-800 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`
 
   return (
@@ -91,6 +102,11 @@ export default function OrderCalendar({
             <button type='button' aria-pressed={!isWeek} onClick={() => onWeekChange(null)} className={toggleClass(!isWeek)}>Mes</button>
             <button type='button' aria-pressed={isWeek} onClick={() => (isWeek ? null : openWeek())} className={toggleClass(isWeek)}>Semana</button>
           </div>
+          {choosing ? (
+            <button type='button' onClick={() => onSelectedIdsChange(null)} className='h-10 rounded-xl bg-gray-800 px-3 text-sm font-semibold text-white hover:bg-gray-700'>Terminar</button>
+          ) : (
+            <button type='button' onClick={() => onSelectedIdsChange([])} className='h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50'>Elegir para imprimir</button>
+          )}
         </div>
         <div role='group' aria-label='Filtrar por estado' className='flex flex-wrap items-center gap-1.5'>
           {Object.entries(CALENDAR_TONES).map(([key, tone]) => {
@@ -152,6 +168,8 @@ export default function OrderCalendar({
                 const summary = daySummary(dayEntries)
                 const isToday = day === today
                 const otherMonth = !isWeek && day.slice(0, 7) !== month
+                const dayIds = dayEntries.map(entry => String(entry.order.id))
+                const dayAll = dayIds.length > 0 && dayIds.every(id => chosen.has(id))
                 return (
                   <div
                     key={day}
@@ -168,9 +186,19 @@ export default function OrderCalendar({
                     }}
                     className={`group relative ${isWeek ? 'min-h-[18rem]' : 'min-h-[7.5rem]'} min-w-0 border-l border-gray-100 p-1.5 transition-colors first:border-l-0 ${isTarget ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : isToday ? 'bg-orange-50 ring-2 ring-inset ring-orange-400' : otherMonth ? 'bg-gray-50' : 'bg-white'}`}
                   >
-                    <span className={`mb-1 inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1.5 text-xs ${isToday ? 'bg-orange-500 font-bold text-white' : otherMonth ? 'text-gray-400' : 'font-medium text-gray-700'}`}>
-                      {Number(day.slice(8))}
-                    </span>
+                    <div className='mb-1 flex items-center justify-between gap-1'>
+                      <span className={`inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1.5 text-xs ${isToday ? 'bg-orange-500 font-bold text-white' : otherMonth ? 'text-gray-400' : 'font-medium text-gray-700'}`}>
+                        {Number(day.slice(8))}
+                      </span>
+                      {choosing && dayIds.length > 0 && (
+                        <button
+                          type='button'
+                          aria-label={`${dayAll ? 'Quitar' : 'Elegir'} todos los pedidos del ${weekName(day)}`}
+                          onClick={() => chooseDay(dayIds, dayAll)}
+                          className='rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50'
+                        >{dayAll ? 'Quitar' : 'Todos'}</button>
+                      )}
+                    </div>
                     {summary && isWeek && (
                       <p className={`mb-1.5 rounded-md px-1.5 py-1 text-xs font-semibold ${summary.left > 0 ? 'bg-amber-50 text-amber-900' : 'bg-green-50 text-green-800'}`}>
                         {summaryText(summary).join(' · ')}
@@ -187,13 +215,15 @@ export default function OrderCalendar({
                         const look = CALENDAR_TONES[tone]
                         const label = `#${order.order_number} ${clientName(order)}`.trim()
                         const urgent = order.priority === 'urgent'
-                        const movable = tone !== 'completed'
+                        const movable = tone !== 'completed' && !choosing
+                        const checked = chosen.has(String(order.id))
                         const where = deliveryTag(order)
                         return (
                           <button
                             key={order.id}
                             type='button'
-                            aria-label={`Abrir pedido #${order.order_number}`}
+                            aria-label={`${choosing ? 'Elegir' : 'Abrir'} pedido #${order.order_number}`}
+                            aria-pressed={choosing ? checked : undefined}
                             title={`${label} · ${look.label}${urgent ? ' · urgente' : ''} · entrega ${longDateLabel(day)} · ${where.text}`}
                             draggable={touch.nativeDrag && movable}
                             onDragStart={event => {
@@ -202,9 +232,15 @@ export default function OrderCalendar({
                             }}
                             onDragEnd={() => setDrag(NO_DRAG)}
                             {...(movable ? touch.cardTouchProps(order.id) : {})}
-                            onClick={() => { if (!touch.consumeClick()) onOpen(order) }}
-                            className={`flex w-full min-w-0 select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingId === order.id ? 'opacity-40' : ''} ${look.chip}`}
+                            onClick={() => {
+                              if (choosing) toggleChosen(order.id)
+                              else if (!touch.consumeClick()) onOpen(order)
+                            }}
+                            className={`flex w-full min-w-0 select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingId === order.id ? 'opacity-40' : ''} ${choosing && checked ? 'ring-2 ring-blue-500' : ''} ${look.chip}`}
                           >
+                            {choosing && (
+                              <span aria-hidden='true' className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border text-[10px] leading-none ${checked ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-400 bg-white'}`}>{checked ? '✓' : ''}</span>
+                            )}
                             <span className={`h-2 w-2 shrink-0 rounded-full ${look.dot}`} />
                             <span aria-hidden='true' className='shrink-0'>{where.icon}</span>
                             <span className='truncate'>{label}</span>
@@ -225,6 +261,30 @@ export default function OrderCalendar({
           ))}
         </div>
       </div>
+
+      {choosing && (
+        <div className='sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gray-900 p-3 text-white shadow-lg'>
+          <p className='text-sm font-semibold'>
+            {chosenOrders.length === 0
+              ? 'Toque los pedidos que quiere imprimir.'
+              : `${chosenOrders.length} ${chosenOrders.length === 1 ? 'pedido elegido' : 'pedidos elegidos'}`}
+          </p>
+          <div className='flex flex-wrap gap-2'>
+            {chosenOrders.length > 0 && (
+              <button type='button' onClick={() => onSelectedIdsChange([])} className='min-h-9 rounded-lg px-3 text-sm font-semibold text-gray-300 hover:text-white'>Limpiar</button>
+            )}
+            {['4x2', '4x6'].map(size => (
+              <button
+                key={size}
+                type='button'
+                disabled={chosenOrders.length === 0}
+                onClick={() => onPrintLabels(chosenOrders, size)}
+                className='min-h-9 rounded-lg bg-white px-3 text-sm font-semibold text-gray-900 hover:bg-gray-100 disabled:opacity-40'
+              >{`Etiqueta ${size.replace('x', '×')}`}</button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {ghost && (
         <div

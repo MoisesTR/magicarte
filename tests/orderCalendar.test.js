@@ -226,6 +226,61 @@ test('the week view shows only that week, every order and the pieces left per da
   assert.match(empty, /No hay entregas en la semana del 21 – 27 de diciembre de 2026\./)
 })
 
+test('choosing orders to print turns the calendar into a checklist', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const changes = []
+  const opened = []
+  const a = order(1)
+  const b = order(2, { status: 'completed' })
+  const c = order(3, { estimated_delivery_date: '2026-12-20' })
+  const base = { ...props, orders: [a, b, c], onOpen: o => opened.push(o.id), onSelectedIdsChange: ids => changes.push(ids) }
+
+  const off = React.createElement(Calendar, { ...base, selectedIds: null })
+  find(off, node => node.type === 'button' && node.props.children === 'Elegir para imprimir').props.onClick()
+  assert.deepEqual(changes.at(-1), [], 'starts an empty checklist')
+  assert.doesNotMatch(renderToStaticMarkup(off), /pedidos elegidos|Todos</)
+
+  const on = React.createElement(Calendar, { ...base, selectedIds: ['o1'] })
+  const html = renderToStaticMarkup(on)
+  assert.match(html, /aria-label="Elegir pedido #1" aria-pressed="true"/)
+  assert.match(html, /aria-label="Elegir pedido #2" aria-pressed="false"/)
+  assert.doesNotMatch(html, /draggable="true"/, 'no dragging while choosing')
+  assert.match(html, /1 pedido elegido/)
+  find(on, node => node.props?.['aria-label'] === 'Elegir pedido #2').props.onClick()
+  assert.deepEqual(changes.at(-1), ['o1', 'o2'])
+  find(on, node => node.props?.['aria-label'] === 'Elegir pedido #1').props.onClick()
+  assert.deepEqual(changes.at(-1), [], 'tapping a chosen order unchecks it')
+  assert.deepEqual(opened, [], 'choosing never opens the order')
+  find(on, node => node.props?.['aria-label'] === 'Elegir todos los pedidos del 12 de diciembre').props.onClick()
+  assert.deepEqual(changes.at(-1), ['o1', 'o2'])
+  find(on, node => node.type === 'button' && node.props.children === 'Terminar').props.onClick()
+  assert.equal(changes.at(-1), null)
+
+  const full = React.createElement(Calendar, { ...base, selectedIds: ['o1', 'o2'] })
+  find(full, node => node.props?.['aria-label'] === 'Quitar todos los pedidos del 12 de diciembre').props.onClick()
+  assert.deepEqual(changes.at(-1), [])
+})
+
+test('the chosen orders print together in delivery order, even across months', async () => {
+  const Calendar = await loadCalendar({ useState: initial => [initial, () => {}] })
+  const printed = []
+  const changes = []
+  const later = order(9, { estimated_delivery_date: '2027-01-05' })
+  const tree = React.createElement(Calendar, {
+    ...props, orders: [later, order(1), order(4, { estimated_delivery_date: '2026-12-03' })], selectedIds: ['o9', 'o1', 'o4'],
+    onPrintLabels: (orders, size) => printed.push([orders.map(o => o.id), size]), onSelectedIdsChange: ids => changes.push(ids),
+  })
+  assert.match(renderToStaticMarkup(tree), /3 pedidos elegidos/)
+  find(tree, node => node.type === 'button' && node.props.children === 'Etiqueta 4×2').props.onClick()
+  find(tree, node => node.type === 'button' && node.props.children === 'Etiqueta 4×6').props.onClick()
+  assert.deepEqual(printed, [[['o4', 'o1', 'o9'], '4x2'], [['o4', 'o1', 'o9'], '4x6']])
+  find(tree, node => node.type === 'button' && node.props.children === 'Limpiar').props.onClick()
+  assert.deepEqual(changes, [[]])
+  const none = renderToStaticMarkup(React.createElement(Calendar, { ...props, orders: [order(1)], selectedIds: [] }))
+  assert.match(none, /Toque los pedidos que quiere imprimir/)
+  assert.match(none, /<button[^>]*disabled=""[^>]*>Etiqueta 4×2/)
+})
+
 test('a month without deliveries says so', async () => {
   const Calendar = await loadCalendar()
   const html = renderToStaticMarkup(React.createElement(Calendar, { ...props, orders: [] }))
@@ -336,7 +391,9 @@ test('the order modal downloads the receipt and prints the delivery labels', asy
   assert.deepEqual(printed, [[['o160'], '4x2'], [['o160'], '4x6']])
 })
 
-async function calendarPage(state, { updateOrder = async () => ({ error: null }), toasts = [], storage = { getItem: () => null, setItem() {} } } = {}) {
+async function calendarPage(state, {
+  updateOrder = async () => ({ error: null }), toasts = [], storage = { getItem: () => null, setItem() {} }, printOrderLabels = () => true,
+} = {}) {
   const source = await readFile(new URL('../src/pages/OrderCalendarPage.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const names = [...source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
@@ -364,6 +421,7 @@ async function calendarPage(state, { updateOrder = async () => ({ error: null })
     if (name.endsWith('/OrderCalendarModal')) return Modal
     if (name.endsWith('/AdminLogin')) return Login
     if (name === 'react-hot-toast') return { error: text => toasts.push(['error', text]), success: text => toasts.push(['success', text]) }
+    if (name.endsWith('/orderLabels')) return { printOrderLabels }
     if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
     return require(name)
   }
@@ -414,6 +472,21 @@ test('choosing a week focuses the calendar on it and keeps its month for later',
   assert.equal(updates.get('month'), '2026-12', 'a week belongs to the month of its Thursday')
   calendar.props.onWeekChange(null)
   assert.equal(updates.get('week'), null)
+})
+
+test('the calendar page keeps the checklist and prints the chosen labels', async () => {
+  const printed = []
+  const toasts = []
+  const { tree, updates, Calendar } = await calendarPage({ orders: [] }, { toasts, printOrderLabels: (orders, size) => { printed.push([orders, size]); return printed.length === 1 } })
+  const calendar = calendarIn(tree, Calendar)
+  assert.equal(calendar.props.selectedIds, null)
+  calendar.props.onSelectedIdsChange(['o1'])
+  assert.deepEqual(updates.get('selectedIds'), ['o1'])
+  calendar.props.onPrintLabels(['x'], '4x6')
+  assert.deepEqual(printed, [[['x'], '4x6']])
+  assert.deepEqual(toasts, [])
+  calendar.props.onPrintLabels(['x'], '4x2')
+  assert.match(toasts[0][1], /bloqueó la ventana de impresión/)
 })
 
 test('the state filter is kept on this device', async () => {
