@@ -8,6 +8,8 @@ import { fetchPaymentsForBusiness } from '../data/payments'
 import { fetchFinanceOrders } from '../data/orders'
 import { fetchBusinessEarnings, fetchPartnerSettlements } from '../data/businesses'
 import WorkerPayments from '../components/WorkerPayments'
+import { fetchWorkerPayments } from '../data/workerPayments'
+import { cashLeft, workerMonthSummary } from '../utils/workerPayments'
 import MachineGoals from '../components/MachineGoals'
 import InfoTip from '../components/InfoTip'
 import DailySalesChart from '../components/DailySalesChart'
@@ -141,6 +143,7 @@ export default function Finances() {
   const [orders, setOrders] = useState([])
   const [earnings, setEarnings] = useState([])
   const [partnerSettlements, setPartnerSettlements] = useState([])
+  const [workerPayments, setWorkerPayments] = useState([])
   const [loading, setLoading] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState(currentNicaraguaMonth)
 
@@ -172,6 +175,10 @@ export default function Finances() {
       if (e2) throw e2
       setPayments(pays || [])
       setOrders(ords || [])
+      // Staff pay is shown beside the cash; failing to load it must not hide the rest of Finanzas.
+      const { data: staff, error: staffError } = await fetchWorkerPayments(currentBusinessId)
+      if (staffError) console.error('Error loading staff payments:', staffError)
+      setWorkerPayments(staff || [])
       const { data: settlements, error: settlementError } = await fetchPartnerSettlements()
       if (settlementError) throw settlementError
       setPartnerSettlements(settlements || [])
@@ -218,6 +225,7 @@ export default function Finances() {
 
   const monthPayments = payments.filter(p => nicaraguaMonth(p.paid_at) === selectedMonth)
   const monthSummary = summarise(monthPayments)
+  const staffPaid = workerMonthSummary(workerPayments, selectedMonth).total
   const monthOrders = summarizeMonthOrders(orders, selectedMonth)
   const earlierCash = earlierOrdersCash(cashBySaleMonth(payments, selectedMonth), selectedMonth)
   const salesByDay = dailySales(orders, selectedMonth)
@@ -323,15 +331,23 @@ export default function Finances() {
                     Incluye <span className='font-semibold text-gray-800 tabular-nums'>{money(earlierCash.amount)}</span> de saldos de pedidos de {earlierCash.months.length === 1 && earlierCash.months[0] ? monthLabel(earlierCash.months[0]) : 'meses anteriores'}
                   </p>
                 )}
-                {monthSummary.commission > 0 && (
+                {(monthSummary.commission > 0 || staffPaid > 0) && (
                   <div className='mt-3 border-t border-gray-100 pt-3 space-y-1 text-sm'>
-                    <div className='flex justify-between gap-3'>
-                      <span className='text-violet-600'>Comisión tarjeta (de {money(monthSummary.paidCard)})</span>
-                      <span className='font-semibold text-violet-700 tabular-nums'>− {money(monthSummary.commission)}</span>
-                    </div>
+                    {monthSummary.commission > 0 && (
+                      <div className='flex justify-between gap-3'>
+                        <span className='text-violet-600'>Comisión tarjeta (de {money(monthSummary.paidCard)})</span>
+                        <span className='font-semibold text-violet-700 tabular-nums'>− {money(monthSummary.commission)}</span>
+                      </div>
+                    )}
+                    {staffPaid > 0 && (
+                      <div className='flex justify-between gap-3'>
+                        <span className='text-rose-600'>Pagos a personal</span>
+                        <span className='font-semibold text-rose-700 tabular-nums'>− {money(staffPaid)}</span>
+                      </div>
+                    )}
                     <div className='flex justify-between gap-3'>
                       <span className='text-gray-600 font-medium'>Le queda</span>
-                      <span className='font-bold text-emerald-700 tabular-nums'>{money(monthSummary.net)}</span>
+                      <span className='font-bold text-emerald-700 tabular-nums'>{money(cashLeft(monthSummary.net, staffPaid))}</span>
                     </div>
                   </div>
                 )}
@@ -374,7 +390,7 @@ export default function Finances() {
               <p className={`text-xl font-bold tabular-nums ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{money(totalPending)}</p>
             </div>
 
-            <WorkerPayments businessId={currentBusinessId} month={selectedMonth} cashIn={monthSummary.net} today={nicaraguaToday()} />
+            <WorkerPayments businessId={currentBusinessId} month={selectedMonth} cashIn={monthSummary.net} today={nicaraguaToday()} payments={workerPayments} onPaymentsChange={setWorkerPayments} />
 
             {/* ── Cuentas por cobrar ── */}
             {pendingOrders.length > 0 && (

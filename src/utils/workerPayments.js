@@ -44,6 +44,9 @@ export function workerNames(payments) {
   return [...seen.values()]
 }
 
+/** The cash that came in minus what was paid to staff, without floating point drift. */
+export const cashLeft = (cashIn, staffPaid) => (Math.round(Number(cashIn) * 100) - Math.round(Number(staffPaid) * 100)) / 100
+
 /** Why a typed payment cannot be saved, or null. */
 export function workerPaymentError(form) {
   if (!cleanName(form.worker_name)) return 'Escriba el nombre de la persona.'

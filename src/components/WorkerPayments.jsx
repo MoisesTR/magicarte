@@ -1,30 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 import InfoTip from './InfoTip'
-import { addWorkerPayment, deleteWorkerPayment, fetchWorkerPayments } from '../data/workerPayments'
+import { addWorkerPayment, deleteWorkerPayment } from '../data/workerPayments'
 import { moneyNIO as money } from '../utils/finance'
-import { cleanWorkerName, monthName, shortDay, workerMonthSummary, workerNames, workerPaymentError } from '../utils/workerPayments'
+import { cashLeft, cleanWorkerName, monthName, shortDay, workerMonthSummary, workerNames, workerPaymentError } from '../utils/workerPayments'
 
 const INPUT = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#51c879]'
 const emptyForm = today => ({ worker_name: '', amount: '', paid_on: today, note: '' })
 
-/** Daily pay to helpers: register it, see who got what this month, and what is left of the money that came in. */
-export default function WorkerPayments({ businessId, month, cashIn, today }) {
-  const [payments, setPayments] = useState([])
+/** Daily pay to helpers: register it, see who got what this month, and what is left of the money that came in.
+ * Finanzas loads the payments and owns them, so its cash card subtracts the same total. */
+export default function WorkerPayments({ businessId, month, cashIn, today, payments, onPaymentsChange: setPayments }) {
   const [form, setForm] = useState(() => emptyForm(today))
   const [saving, setSaving] = useState(false)
   const [confirmingId, setConfirmingId] = useState(null)
-
-  useEffect(() => {
-    if (!businessId) return
-    let active = true
-    fetchWorkerPayments(businessId).then(({ data, error }) => {
-      if (!active) return
-      if (error) toast.error('No se pudieron cargar los pagos a personal')
-      else setPayments(data || [])
-    })
-    return () => { active = false }
-  }, [businessId])
 
   const summary = workerMonthSummary(payments, month)
   const names = workerNames(payments)
@@ -74,10 +63,10 @@ export default function WorkerPayments({ businessId, month, cashIn, today }) {
         </div>
         <div className='rounded-xl bg-emerald-50 p-3'>
           <p className='text-xs font-semibold text-emerald-700'>
-            Te queda
-            <InfoTip label='Te queda' text='El dinero que entró este mes (sin la comisión de tarjeta) menos lo que pagó a personal.' />
+            Le queda
+            <InfoTip label='Le queda' text='El dinero que entró este mes (sin la comisión de tarjeta) menos lo que pagó a personal.' />
           </p>
-          <p className='text-2xl font-bold tabular-nums text-emerald-800'>{money(cashIn - summary.total)}</p>
+          <p className='text-2xl font-bold tabular-nums text-emerald-800'>{money(cashLeft(cashIn, summary.total))}</p>
         </div>
       </div>
 

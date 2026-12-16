@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { transform } from 'esbuild'
-import { workerMonthSummary, workerNames, workerPaymentError } from '../src/utils/workerPayments.js'
+import { cashLeft, workerMonthSummary, workerNames, workerPaymentError } from '../src/utils/workerPayments.js'
 
 const require = createRequire(import.meta.url)
 
@@ -30,6 +30,12 @@ test('names already used are offered again, most recent first and once each', ()
   assert.deepEqual(workerNames(PAYMENTS), ['Ana', 'Luis'])
 })
 
+test('what is left is the cash that came in minus staff pay, to the cent', () => {
+  assert.equal(cashLeft(57783.75, 1350), 56433.75)
+  assert.equal(cashLeft(0.3, 0.1), 0.2)
+  assert.equal(cashLeft(1000, 0), 1000)
+})
+
 test('a payment needs a name and an amount above zero', () => {
   assert.equal(workerPaymentError({ worker_name: ' ', amount: '300' }), 'Escriba el nombre de la persona.')
   assert.equal(workerPaymentError({ worker_name: 'Ana', amount: '0' }), 'Escriba un monto mayor que cero.')
@@ -37,7 +43,7 @@ test('a payment needs a name and an amount above zero', () => {
   assert.equal(workerPaymentError({ worker_name: 'Ana', amount: '300' }), null)
 })
 
-async function section(state = {}, { add = async () => ({ data: [{ id: 'new' }], error: null }), remove = async () => ({ error: null }) } = {}) {
+async function section({ payments = [], ...state } = {}, { add = async () => ({ data: [{ id: 'new' }], error: null }), remove = async () => ({ error: null }) } = {}) {
   const source = await readFile(new URL('../src/components/WorkerPayments.jsx', import.meta.url), 'utf8')
   const { code } = await transform(source, { loader: 'jsx', jsx: 'automatic', format: 'cjs' })
   const names = [...source.matchAll(/const \[(\w+),\s*\w+\] = useState/g)].map(match => match[1])
@@ -56,7 +62,6 @@ async function section(state = {}, { add = async () => ({ data: [{ id: 'new' }],
     }
     if (name === 'react-hot-toast') return { __esModule: true, default: { error: text => calls.push(['error', text]), success: text => calls.push(['success', text]) } }
     if (name.endsWith('/data/workerPayments')) return {
-      fetchWorkerPayments: async () => ({ data: [], error: null }),
       addWorkerPayment: async (...args) => { calls.push(['add', ...args]); return add(...args) },
       deleteWorkerPayment: async (...args) => { calls.push(['delete', ...args]); return remove(...args) },
     }
@@ -64,7 +69,8 @@ async function section(state = {}, { add = async () => ({ data: [{ id: 'new' }],
     if (name.includes('/utils/')) return require(`../src/utils/${name.split('/').pop()}.js`)
     return require(name)
   }, module, module.exports)
-  const render = () => { cursor = 0; return module.exports.default({ businessId: 1, month: '2026-12', cashIn: 5000, today: '2026-12-15' }) }
+  const onPaymentsChange = next => updates.set('payments', typeof next === 'function' ? next(payments) : next)
+  const render = () => { cursor = 0; return module.exports.default({ businessId: 1, month: '2026-12', cashIn: 5000, today: '2026-12-15', payments, onPaymentsChange }) }
   return { render, updates, calls }
 }
 
@@ -80,7 +86,7 @@ test('the section shows what was paid this month and what is left', async () => 
   const html = renderToStaticMarkup(render())
   assert.match(html, /Pagos a personal en diciembre 2026/i)
   assert.match(html, /Pagado a personal.*C\$ 1,100\.50/s)
-  assert.match(html, /Te queda.*C\$ 3,899\.50/s)
+  assert.match(html, /Le queda.*C\$ 3,899\.50/s)
   assert.match(html, /Ana<\/span>.*C\$ 600\.50 · 2 pagos/s)
   assert.match(html, /Luis<\/span>.*C\$ 500 · 1 pago</s)
   assert.match(html, /medio día/)
@@ -116,7 +122,19 @@ test('deleting asks once more, then removes the payment', async () => {
 
 test('Finanzas shows the section next to the money that came in', async () => {
   const finances = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
-  assert.match(finances, /<WorkerPayments businessId=\{currentBusinessId\} month=\{selectedMonth\} cashIn=\{monthSummary\.net\} today=\{nicaraguaToday\(\)\} \/>/)
+  assert.match(finances, /<WorkerPayments businessId=\{currentBusinessId\} month=\{selectedMonth\} cashIn=\{monthSummary\.net\} today=\{nicaraguaToday\(\)\} payments=\{workerPayments\} onPaymentsChange=\{setWorkerPayments\} \/>/)
+  assert.match(finances, /fetchWorkerPayments\(currentBusinessId\)/)
   const migration = await readFile(new URL('../supabase/migrations/20261215120000_add_worker_payments.sql', import.meta.url), 'utf8')
   assert.match(migration, /enable row level security/)
+})
+
+test('the cash card subtracts staff pay too, so its last line matches «Le queda»', async () => {
+  const finances = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
+  assert.match(finances, /const staffPaid = workerMonthSummary\(workerPayments, selectedMonth\)\.total/)
+  assert.match(finances, /Pagos a personal/)
+  assert.match(finances, /\{money\(cashLeft\(monthSummary\.net, staffPaid\)\)\}/)
+  assert.match(finances, /\(monthSummary\.commission > 0 \|\| staffPaid > 0\)/)
+  const section = await readFile(new URL('../src/components/WorkerPayments.jsx', import.meta.url), 'utf8')
+  assert.match(section, /money\(cashLeft\(cashIn, summary\.total\)\)/)
+  assert.doesNotMatch(section, /fetchWorkerPayments|useEffect/, 'Finanzas loads the payments once and shares them')
 })
