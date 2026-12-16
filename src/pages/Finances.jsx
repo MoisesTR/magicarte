@@ -7,6 +7,7 @@ import { useBusiness } from '../context/BusinessContext'
 import { fetchPaymentsForBusiness } from '../data/payments'
 import { fetchFinanceOrders } from '../data/orders'
 import { fetchBusinessEarnings, fetchPartnerSettlements } from '../data/businesses'
+import WorkerPayments from '../components/WorkerPayments'
 import MachineGoals from '../components/MachineGoals'
 import InfoTip from '../components/InfoTip'
 import DailySalesChart from '../components/DailySalesChart'
@@ -372,6 +373,8 @@ export default function Finances() {
               </div>
               <p className={`text-xl font-bold tabular-nums ${totalPending > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{money(totalPending)}</p>
             </div>
+
+            <WorkerPayments businessId={currentBusinessId} month={selectedMonth} cashIn={monthSummary.net} today={nicaraguaToday()} />
 
             {/* ── Cuentas por cobrar ── */}
             {pendingOrders.length > 0 && (
