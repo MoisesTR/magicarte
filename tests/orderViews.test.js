@@ -124,13 +124,12 @@ test('the historical board shows completed orders from the chosen month despite 
     { order_payments: [{ amount: 100 }] },
     { client_id: 'different-client' },
     { follow_up_reason: null },
-    { customer_name: 'Otro nombre ficticio' },
     { status: 'canceled' },
   ].map((overrides, i) => fixture(i + 3, { ...fields, ...overrides }))
   const state = {
     orders: [...matching, ...excluded], viewMode: 'board', filterMonth: '2026-11',
     filterPriority: 'urgent', filterGift: 'only_gifts', filterPayment: 'unpaid',
-    filterClientId: 'test-client', filterDesign: 'design_approved', searchQuery: 'cliente de prueba',
+    filterClientId: 'test-client', filterDesign: 'design_approved',
   }
   const { tree } = await ordersView(state)
   const html = renderToStaticMarkup(tree)
@@ -283,4 +282,27 @@ test('the urgent chip filters every view to urgent orders and back', async () =>
   assert.deepEqual(pathTo(on.tree, node => node.type === Gallery).at(-1).props.orders, [urgent])
   chipButton(on.tree, '🔥 Urgentes').props.onClick()
   assert.equal(on.updates.get('filterPriority'), 'all')
+})
+
+test('searching finds a client in every month and status, whatever date filter is on', async () => {
+  const detailed = { getItem: key => (key === 'ordersListDensity' ? 'detailed' : null), setItem() {} }
+  const headings = tree => [...renderToStaticMarkup(tree).matchAll(/Pedido #(\d+)/g)].map(match => match[1]).sort()
+  const delivered = fixture(1, { status: 'completed', order_date: '2026-10-02', estimated_delivery_date: '2026-10-05', order_payments: [{ amount: 100 }] })
+  const open = fixture(2, { estimated_delivery_date: '2026-12-20' })
+  const someoneElse = fixture(3, { customer_name: 'Otra persona', status: 'completed', order_date: '2026-10-02', order_payments: [{ amount: 100 }] })
+  const orders = [delivered, open, someoneElse]
+  for (const filters of [{}, { filterDelivery: 'today' }, { selectedDay: '2026-12-11' }, { filterMonth: '2026-11' }]) {
+    const { tree } = await ordersView({ orders, searchQuery: 'cliente', ...filters }, detailed)
+    assert.deepEqual(headings(tree), ['1', '2'], JSON.stringify(filters))
+  }
+  assert.deepEqual(headings((await ordersView({ orders }, detailed)).tree), ['2'], 'without a search only active orders show')
+  assert.deepEqual(headings((await ordersView({ orders, searchQuery: 'cliente', filterStatus: 'pending' }, detailed)).tree), ['2'], 'a chosen status still applies')
+})
+
+test('searching on the board shows delivered orders from any month in Entregado', async () => {
+  const delivered = fixture(1, { status: 'completed', order_date: '2026-10-02', order_payments: [{ amount: 100 }] })
+  const { tree } = await ordersView({ orders: [delivered, fixture(2, { customer_name: 'Otra persona', status: 'completed' })], viewMode: 'board', searchQuery: 'cliente' })
+  const html = renderToStaticMarkup(tree)
+  assert.match(html, />Entregado</)
+  assert.deepEqual([...html.matchAll(/>#(\d+)</g)].map(match => match[1]), ['1'])
 })

@@ -955,17 +955,19 @@ export default function Orders() {
   const { today, weekStart, weekEnd, days } = nicaraguaWeek()
   const weekDays = days.map(dateStr => ({ date: new Date(`${dateStr}T12:00:00Z`), dateStr }))
 
+  // A search looks for a client across every date and status, so date filters step aside.
+  const searching = searchQuery.trim() !== ''
   const matchingOrders = orders.filter(order => {
     if (filterPriority !== 'all' && order.priority !== filterPriority) return false
-    if (filterDelivery === 'today' && order.estimated_delivery_date !== today) return false
-    if (filterDelivery === 'tomorrow' && order.estimated_delivery_date !== addDays(today, 1)) return false
-    if (filterDelivery === 'week' && (!order.estimated_delivery_date || order.estimated_delivery_date < weekStart || order.estimated_delivery_date > weekEnd)) return false
-    if (filterDelivery === 'overdue' && (!order.estimated_delivery_date || order.estimated_delivery_date >= today || ['completed', 'canceled'].includes(order.status))) return false
+    if (!searching && filterDelivery === 'today' && order.estimated_delivery_date !== today) return false
+    if (!searching && filterDelivery === 'tomorrow' && order.estimated_delivery_date !== addDays(today, 1)) return false
+    if (!searching && filterDelivery === 'week' && (!order.estimated_delivery_date || order.estimated_delivery_date < weekStart || order.estimated_delivery_date > weekEnd)) return false
+    if (!searching && filterDelivery === 'overdue' && (!order.estimated_delivery_date || order.estimated_delivery_date >= today || ['completed', 'canceled'].includes(order.status))) return false
     if (filterGift === 'no_gifts' && order.is_gift) return false
     if (filterGift === 'only_gifts' && !order.is_gift) return false
     if (filterPayment !== 'all' && getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).status !== filterPayment) return false
     if (!matchesDesignFilter(order, filterDesign)) return false
-    if (selectedDay && order.estimated_delivery_date !== selectedDay) return false
+    if (selectedDay && !searching && order.estimated_delivery_date !== selectedDay) return false
     if (filterClientId && order.client_id !== filterClientId) return false
     if (searchQuery) {
       const q = searchQuery.toLowerCase()
@@ -981,16 +983,16 @@ export default function Orders() {
   const isInSelectedMonth = order => (order.order_date || order.created_at)?.slice(0, 7) === filterMonth
   const filteredOrders = matchingOrders.filter(order => {
     const isActive = ACTIVE_BOARD_STATUSES.includes(order.status)
-    if (filterStatus === 'active' && !isActive) return false
+    if (filterStatus === 'active' && !isActive && !searching) return false
     if (filterStatus !== 'all' && filterStatus !== 'active' && order.status !== filterStatus) return false
     // Active orders and unpaid balances carry across months. Search and
     // client filters also bypass the month restriction for the normal view.
-    if (filterMonth === 'all' || searchQuery.trim() || filterClientId || isActive) return true
+    if (filterMonth === 'all' || searching || filterClientId || isActive) return true
     const hasPendingBalance = getPaymentSummary(order.order_payments, getOrderChargeTotal(order)).balance > 0.009
     return hasPendingBalance || isInSelectedMonth(order)
   }).sort(orderComparator(sortBy))
 
-  const boardColumns = viewMode === 'board' ? boardColumnsFor(filterMonth, currentMonth) : []
+  const boardColumns = viewMode === 'board' ? boardColumnsFor(filterMonth, currentMonth, searching) : []
 
   const productionSummary = summarizePiecesToProduce(filteredOrders)
   const selectedPiece = selectedPieceKey ? describePieceKey(selectedPieceKey, productionSummary, filteredOrders) : null
@@ -1418,8 +1420,8 @@ export default function Orders() {
               <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 ${boardColumns.length > 4 ? 'xl:grid-cols-5' : ''}`}>
                 {boardColumns.map(col => {
                   const isHistory = col.key === 'completed'
-                  // History is strictly month-scoped, even with a search or a pending balance.
-                  const columnOrders = isHistory ? matchingOrders.filter(isInSelectedMonth) : filteredOrders
+                  // History is month-scoped, even with a pending balance; a search looks in every month.
+                  const columnOrders = isHistory ? (searching ? matchingOrders : matchingOrders.filter(isInSelectedMonth)) : filteredOrders
                   const colOrdersAll = columnOrders
                     .filter(o => o.status === col.key && (!selectedPieceKey || orderHasPieceKey(o, selectedPieceKey)))
                     .sort((a, b) => {

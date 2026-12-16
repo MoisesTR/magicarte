@@ -9,6 +9,7 @@ const completedColumn = { key: 'completed', label: 'Entregado', dot: 'bg-green-4
 
 export const ACTIVE_BOARD_STATUSES = activeColumns.map(column => column.key)
 
-export function boardColumnsFor(month, currentMonth) {
-  return month !== 'all' && month !== currentMonth ? [...activeColumns, completedColumn] : activeColumns
+/** Board columns; delivered orders show for a past month, or while searching across every month. */
+export function boardColumnsFor(month, currentMonth, searching = false) {
+  return searching || (month !== 'all' && month !== currentMonth) ? [...activeColumns, completedColumn] : activeColumns
 }
