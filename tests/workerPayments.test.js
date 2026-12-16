@@ -138,3 +138,13 @@ test('the cash card subtracts staff pay too, so its last line matches «Le queda
   assert.match(section, /money\(cashLeft\(cashIn, summary\.total\)\)/)
   assert.doesNotMatch(section, /fetchWorkerPayments|useEffect/, 'Finanzas loads the payments once and shares them')
 })
+
+test('the sales card also shows staff pay and the sale left after it, under its own name', async () => {
+  const finances = await readFile(new URL('../src/pages/Finances.jsx', import.meta.url), 'utf8')
+  const sales = finances.slice(finances.indexOf('🛍️ Ventas de'), finances.indexOf('<DailySalesChart'))
+  assert.match(sales, /\{staffPaid > 0 && \(/)
+  assert.match(sales, /Pagos a personal/)
+  assert.match(sales, /Venta menos personal/)
+  assert.match(sales, /\{money\(cashLeft\(monthOrders\.productTotal, staffPaid\)\)\}/)
+  assert.doesNotMatch(sales, /Le queda/, 'one «Le queda» per page, on the cash card')
+})

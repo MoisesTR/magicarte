@@ -372,6 +372,18 @@ export default function Finances() {
                     <span className='text-gray-500'>Falta cobrar</span>
                     <span className={`font-semibold tabular-nums ${monthOrders.productPending > 0 ? 'text-red-600' : 'text-gray-400'}`}>{money(monthOrders.productPending)}</span>
                   </div>
+                  {staffPaid > 0 && (
+                    <div className='mt-2 space-y-1.5 border-t border-gray-100 pt-2'>
+                      <div className='flex justify-between gap-3'>
+                        <span className='text-rose-600'>Pagos a personal</span>
+                        <span className='font-semibold text-rose-700 tabular-nums'>− {money(staffPaid)}</span>
+                      </div>
+                      <div className='flex justify-between gap-3'>
+                        <span className='text-gray-600 font-medium'>Venta menos personal</span>
+                        <span className='font-bold text-gray-900 tabular-nums'>{money(cashLeft(monthOrders.productTotal, staffPaid))}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
