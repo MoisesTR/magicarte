@@ -5,7 +5,7 @@ import { resolveOrderClient, phoneToLearn } from '../utils/orderClientLink'
 import useOrderDeepLink from '../hooks/useOrderDeepLink'
 import useBoardTouchDrag from '../hooks/useBoardTouchDrag'
 import { startAutoRefresh } from '../utils/autoRefresh'
-import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment } from '../utils/orderPayments'
+import { getOrderChargeTotal, getPaymentSummary, initialOrderPayment, settlementPayment } from '../utils/orderPayments'
 import { patchOrder, revertOrderStatus, statusUpdateFields } from '../utils/orderStatusUpdate'
 import OrderItemOptions from '../components/OrderItemOptions'
 import OrderDesignBadge from '../components/OrderDesignBadge'
@@ -593,6 +593,17 @@ export default function Orders() {
           console.error('Error recording initial payment:', paymentError)
         }
       }
+      // Saving an order as delivered settles what it still owes, like the status selector does.
+      const settlement = orderData.status === 'completed' && editingOrder?.status !== 'completed'
+        ? settlementPayment({ ...orderData, id: orderId }, nicaraguaToday(), editingOrder ? editPayments : (payment ? [payment] : []))
+        : null
+      if (settlement) {
+        const { error: settleError } = await addPaymentRow(settlement, currentBusinessId)
+        if (settleError) {
+          paymentFailed = true
+          console.error('Error settling delivered order:', settleError)
+        }
+      }
 
       // A client without a phone learns the one typed on its order; an existing number is never replaced.
       if (clientId && formData.customer_phone) {
@@ -753,9 +764,11 @@ export default function Orders() {
   }
 
   // Shown immediately and saved in the background; a failed save moves it back.
+  // Delivering an order settles what it still owes, so Finanzas never counts a delivered order as debt.
   const updateOrderStatus = async (id, status) => {
     const previous = orders.find(o => o.id === id)
     if (!previous || previous.status === status) return
+    const settlement = status === 'completed' ? settlementPayment(previous, nicaraguaToday()) : null
     const updateData = statusUpdateFields(status)
     setOrders(prev => patchOrder(prev, id, updateData))
 
@@ -764,7 +777,16 @@ export default function Orders() {
     if (error) {
       setOrders(prev => revertOrderStatus(prev, id, status, previous))
       toast.error('Error al actualizar estado')
+      return
     }
+    if (!settlement) return
+    const { data, error: paymentError } = await addPaymentRow(settlement, currentBusinessId)
+    if (paymentError) {
+      toast.error(`Entregado, pero no se pudo registrar el saldo de ${moneyNIO(settlement.amount)}. Agréguelo desde el pedido.`)
+      return
+    }
+    setOrders(prev => patchOrder(prev, id, { order_payments: [...(previous.order_payments || []), data?.[0] || settlement] }))
+    toast.success(`Saldo de ${moneyNIO(settlement.amount)} registrado como pagado`)
   }
 
   const moveOrderToStatus = (orderId, newStatus) => {
@@ -1666,6 +1688,7 @@ export default function Orders() {
                     {/* Actions */}
                     <div className='flex flex-wrap items-center gap-2 pt-3 border-t border-gray-100'>
                       <select
+                        aria-label={`Estado del pedido #${order.order_number}`}
                         value={order.status}
                         onChange={(e) => updateOrderStatus(order.id, e.target.value)}
                         className='px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#51c879] focus:border-transparent'

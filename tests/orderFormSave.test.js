@@ -284,3 +284,31 @@ test('editing a delivery shows its saved map location', async () => {
   find(h.render(), node => node.props.title === 'Editar pedido').props.onClick()
   assert.equal(locationField(h.render())?.props.value, 'https://maps.app.goo.gl/AbCdEf123')
 })
+
+test('marking an order delivered registers its balance as paid', async () => {
+  const owing = { id: 'o1', order_number: 7, status: 'ready', total_amount: 400, delivery_fee: 50, order_payments: [{ amount: 150 }], order_items: [], customer_name: 'Ana' }
+  const paidUp = { ...owing, id: 'o2', order_number: 8, order_payments: [{ amount: 450 }] }
+  const h = await page('src/pages/Orders.jsx', orderForm(), { businessSlug: 'magicarte', orders: [owing, paidUp] })
+  const statusSelect = number => find(h.render(), node => node.type === 'select' && node.props['aria-label'] === `Estado del pedido #${number}`)
+  await statusSelect(7).props.onChange({ target: { value: 'completed' } })
+  const update = h.calls.find(([name, id]) => name === 'updateOrder' && id === 'o1')
+  assert.equal(update[2].status, 'completed')
+  const payment = h.calls.find(([name]) => name === 'addPayment')
+  assert.equal(payment[1].order_id, 'o1')
+  assert.equal(payment[1].amount, 300)
+  assert.equal(payment[1].note, 'Saldo registrado al marcar como entregado')
+  await statusSelect(8).props.onChange({ target: { value: 'completed' } })
+  assert.equal(h.calls.filter(([name]) => name === 'addPayment').length, 1, 'a paid order gets no extra payment')
+})
+
+test('saving an edited order as delivered settles what the form still owes', async () => {
+  const form = { ...orderForm({ customer_name: 'Ana', price: 300 }), status: 'completed' }
+  const h = await page('src/pages/Orders.jsx', form, { editingOrder: { id: 'old', client_id: 'client', status: 'ready' }, businessSlug: 'magicarte' })
+  await find(h.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  const payment = h.calls.find(([name]) => name === 'addPayment')
+  assert.equal(payment[1].order_id, 'old')
+  assert.equal(payment[1].amount, 300)
+  const already = await page('src/pages/Orders.jsx', form, { editingOrder: { id: 'old', client_id: 'client', status: 'completed' }, businessSlug: 'magicarte' })
+  await find(already.render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  assert.equal(already.calls.some(([name]) => name === 'addPayment'), false, 'only the change to delivered settles')
+})

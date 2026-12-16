@@ -64,3 +64,10 @@ export function initialOrderPayment(form, orderId, today) {
     note: form.note?.trim() || null,
   }
 }
+
+/** The payment that settles what an order still owes when it is delivered; null when nothing is owed. */
+export function settlementPayment(order, today, payments = order.order_payments) {
+  const { balance } = getPaymentSummary(payments, getOrderChargeTotal(order))
+  if (balance <= 0) return null
+  return { order_id: order.id, amount: balance, method: 'transferencia', paid_at: today, note: 'Saldo registrado al marcar como entregado' }
+}

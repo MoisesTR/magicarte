@@ -60,3 +60,13 @@ test('cash-flow aggregation delegates gross cents while preserving card commissi
   assert.equal(summary.paidCard, 0.3)
   assert.deepEqual(summary, (({ paid, paidCard, commission, net }) => ({ paid, paidCard, commission, net }))(getPaymentSummary(payments, 1)))
 })
+
+test('delivering an order settles whatever it still owes, delivery included', () => {
+  const order = { id: 'o1', total_amount: 400, delivery_fee: 50, order_payments: [{ amount: 150 }] }
+  assert.deepEqual(orderPayments.settlementPayment(order, '2026-12-15'), {
+    order_id: 'o1', amount: 300, method: 'transferencia', paid_at: '2026-12-15', note: 'Saldo registrado al marcar como entregado',
+  })
+  assert.equal(orderPayments.settlementPayment({ ...order, order_payments: [{ amount: 450 }] }, '2026-12-15'), null, 'nothing owed, nothing added')
+  assert.equal(orderPayments.settlementPayment({ ...order, total_amount: 0, delivery_fee: 0 }, '2026-12-15'), null)
+  assert.equal(orderPayments.settlementPayment(order, '2026-12-15', [{ amount: 400 }]).amount, 50, 'payments typed in the form count')
+})
