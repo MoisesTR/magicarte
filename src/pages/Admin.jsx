@@ -484,7 +484,7 @@ export default function Admin() {
             <div key={product.id} className={`bg-white rounded-2xl shadow-soft overflow-hidden transition-opacity ${product.is_visible === false ? 'opacity-50' : ''}`}>
               <div className='relative aspect-square bg-gray-50'>
                 <img
-                  src={getImageUrl(product.image_url)}
+                  src={getImageUrl(product.image_url, { width: 384 })}
                   alt={product.name}
                   className='w-full h-full object-contain'
                 />

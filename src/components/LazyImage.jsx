@@ -1,7 +1,9 @@
 import { useState } from 'react'
 
-function LazyImage({ src, alt, className = '', ...props }) {
+/** Fades in once loaded; an image the optimizer cannot serve falls back to `fallbackSrc` once. */
+function LazyImage({ src, fallbackSrc, alt, className = '', ...props }) {
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   return (
     <div className='relative w-full h-full'>
@@ -31,8 +33,10 @@ function LazyImage({ src, alt, className = '', ...props }) {
       )}
 
       <img
-        src={src}
+        src={failed && fallbackSrc ? fallbackSrc : src}
         alt={alt}
+        loading='lazy'
+        onError={() => setFailed(true)}
         className={`${className} ${loaded ? 'opacity-100' : 'opacity-0'} transition-opacity duration-500`}
         onLoad={() => setLoaded(true)}
         {...props}

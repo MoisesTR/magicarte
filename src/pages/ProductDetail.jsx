@@ -182,7 +182,7 @@ export default function ProductDetail() {
 
         <div className='grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-12'>
           {/* Image Gallery */}
-          <StorefrontProductGallery key={product.id} images={allImages.map(image => getImageUrl(image))} name={product.name} videoUrl={product.video_url ? getImageUrl(product.video_url) : null} />
+          <StorefrontProductGallery key={product.id} images={allImages.map(image => getImageUrl(image, { width: 1080 }))} name={product.name} videoUrl={product.video_url ? getImageUrl(product.video_url) : null} />
 
           {/* Product Info */}
           <div className='space-y-6'>
@@ -332,7 +332,7 @@ export default function ProductDetail() {
                   >
                     <div className='aspect-square overflow-hidden bg-gray-50'>
                       <img
-                        src={getImageUrl(relatedProduct.image_url)}
+                        src={getImageUrl(relatedProduct.image_url, { width: 640 })}
                         alt={relatedProduct.name}
                         className='w-full h-full object-contain sm:group-hover:scale-105 transition-transform duration-300'
                       />

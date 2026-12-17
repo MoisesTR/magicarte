@@ -29,7 +29,8 @@ export default function ProductCard({ product }) {
       {/* Image */}
       <div className='relative aspect-square overflow-hidden bg-gray-50'>
         <LazyImage
-          src={getImageUrl(product.image_url)}
+          src={getImageUrl(product.image_url, { width: 640 })}
+          fallbackSrc={getImageUrl(product.image_url)}
           alt={product.name}
           className='w-full h-full object-cover sm:group-hover:scale-105 transition-transform duration-500'
         />
