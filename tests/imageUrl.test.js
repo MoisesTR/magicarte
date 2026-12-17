@@ -45,3 +45,16 @@ test('the storefront asks for small images in cards and medium ones in the produ
   const admin = await readFile(new URL('../src/pages/Admin.jsx', import.meta.url), 'utf8')
   assert.match(admin, /src=\{getImageUrl\(product\.image_url, \{ width: 384 \}\)\}/)
 })
+
+test('the full-screen view shows the full-size copy of the photo on screen, so a copied photo is sendable', async () => {
+  const { fullSizeSrc } = await import('../src/utils/storefrontGallery.js')
+  const images = ['a-1080', 'b-1080']
+  const full = ['a-1920', 'b-1920']
+  assert.equal(fullSizeSrc('b-1080', images, full), 'b-1920')
+  assert.equal(fullSizeSrc('a-1080', images, []), 'a-1080', 'no full list keeps the shown photo')
+  assert.equal(fullSizeSrc('clip.mp4', images, full), 'clip.mp4')
+  const gallery = await readFile(new URL('../src/components/StorefrontProductGallery.jsx', import.meta.url), 'utf8')
+  assert.match(gallery, /src=\{fullSizeSrc\(item\?\.src, images, fullImages\)\}/)
+  const detail = await readFile(new URL('../src/pages/ProductDetail.jsx', import.meta.url), 'utf8')
+  assert.match(detail, /fullImages=\{allImages\.map\(image => getImageUrl\(image, \{ width: 1920 \}\)\)\}/)
+})

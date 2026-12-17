@@ -24,3 +24,9 @@ export function storefrontGalleryItems(images = [], videoUrl = null) {
 export function videoSwipeAllowed(clientY, bottom) {
   return clientY < bottom - 64
 }
+
+/** The full-size copy of a shown photo, for the full-screen view; anything else stays as it is. */
+export function fullSizeSrc(src, images = [], fullImages = []) {
+  const index = images.indexOf(src)
+  return (index >= 0 && fullImages[index]) || src
+}

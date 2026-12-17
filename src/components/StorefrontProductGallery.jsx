@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import useZoomPan from '../hooks/useZoomPan.js'
-import { galleryIndex, swipeDirection, thumbnailOverflow, storefrontGalleryItems, videoSwipeAllowed } from '../utils/storefrontGallery.js'
+import { fullSizeSrc, galleryIndex, swipeDirection, thumbnailOverflow, storefrontGalleryItems, videoSwipeAllowed } from '../utils/storefrontGallery.js'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#237a42]'
 
@@ -17,7 +17,7 @@ function GalleryVideo({ src, poster, active, className }) {
   return <video ref={player} src={src} aria-label='Video del producto' muted loop playsInline controls preload='none' poster={poster} className={className} />
 }
 
-export default function StorefrontProductGallery({ images = [], name, videoUrl = null }) {
+export default function StorefrontProductGallery({ images = [], fullImages = [], name, videoUrl = null }) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [overflow, setOverflow] = useState({ left: false, right: false })
@@ -183,7 +183,7 @@ export default function StorefrontProductGallery({ images = [], name, videoUrl =
                 const consumed = zoom.bind.onClick(event)
                 if (!consumed && event.target === event.currentTarget && zoom.state.scale === 1) setLightboxOpen(false)
               }}>
-              <img ref={zoom.imageRef} src={item?.src} alt={`${name}, foto ${index + 1}`} draggable='false' onLoad={zoom.onImageLoad}
+              <img ref={zoom.imageRef} src={fullSizeSrc(item?.src, images, fullImages)} alt={`${name}, foto ${index + 1}`} draggable='false' onLoad={zoom.onImageLoad}
                 className={`max-h-full max-w-full select-none object-contain ${zoom.state.scale > 1 ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
                 style={{ transform: `translate3d(${zoom.state.x}px, ${zoom.state.y}px, 0) scale(${zoom.state.scale})`, willChange: 'transform' }} />
               {zoom.showHint && <span className='pointer-events-none absolute bottom-16 left-1/2 w-max max-w-[90vw] -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-center text-xs text-white'>Pellizque o toque dos veces para acercar</span>}
